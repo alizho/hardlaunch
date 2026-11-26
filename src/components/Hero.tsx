@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useFollow } from "../lib/useFollow";
 import { BalloonField } from "./BalloonField";
+import { Clouds } from "./Clouds";
 import { HeroThumbnails } from "./CyclingMedia";
+import { Socials } from "./Socials";
+import { Tagline } from "./Tagline";
 
-// The background covers this fraction of the scroll distance less than the
-// content does, so the blue lingers while the content moves past it.
+// The clouds cover this fraction of the scroll distance less than the content
+// does, so the blue lingers while the content moves past it.
 const BACKGROUND_LAG = 0.4;
 
 function AllLaunchesButton() {
@@ -20,11 +23,11 @@ function AllLaunchesButton() {
 
 export function Hero({ logoRef, revealed }: { logoRef: RefObject<HTMLElement | null>; revealed: boolean }) {
   const heroRef = useRef<HTMLElement>(null);
-  const backgroundRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const hero = heroRef.current;
-    const background = backgroundRef.current;
+    // The cloud layer (Clouds.tsx).
+    const background = hero?.querySelector<HTMLElement>(":scope > .hero-white");
     if (!hero || !background) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -35,7 +38,7 @@ export function Hero({ logoRef, revealed }: { logoRef: RefObject<HTMLElement | n
       background.style.transform = `translate3d(0, ${(scrolled * BACKGROUND_LAG).toFixed(1)}px, 0)`;
     };
     const request = () => {
-      if (!frame) frame = requestAnimationFrame(apply);
+      frame ||= requestAnimationFrame(apply);
     };
 
     apply();
@@ -51,12 +54,12 @@ export function Hero({ logoRef, revealed }: { logoRef: RefObject<HTMLElement | n
   return (
     <section id="top" className="hero" ref={heroRef}>
       <div className="hero-bg" aria-hidden="true" />
-      <div className="hero-white" ref={backgroundRef} aria-hidden="true" />
-      <p className="tagline">
-        We get the world rooting for you through
-        <br />
-        design, sites, videos, events, &amp; marketing
-      </p>
+      <Clouds />
+      <div className="riso-grain" aria-hidden="true" />
+      <div className="hero-content">
+        <Socials />
+        <Tagline />
+      </div>
       <div className="hero-grid">
         <HeroThumbnails revealed={revealed} />
         <AllLaunchesButton />

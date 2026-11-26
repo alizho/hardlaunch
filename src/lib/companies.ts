@@ -22,12 +22,13 @@ export type BalloonDef = {
   y: number;
   w: number;
   h: number;
+  link?: string;
   // Intro only: where this balloon sits relative to the centered logo, in design px.
   scatter: Point;
   scatterPhone: Point;
 };
 
-export type Launch = Pick<Company, "id" | "name" | "year" | "color" | "tiles"> & {
+export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link" | "tiles"> & {
   logo: string;
   w: number;
   h: number;
@@ -131,7 +132,7 @@ function placeBalloons(): BalloonDef[] {
       scatterPhone = roomiest(scatterCandidates(PHONE_SCATTER_AREA, phoneR), phoneScatters, phoneR);
       phoneScatters.push({ x: scatterPhone[0], y: scatterPhone[1], r: phoneR });
     }
-    return { id: company.id, src: art.src, x: home[0], y: home[1], w: art.w, h: art.h, scatter, scatterPhone };
+    return { id: company.id, link: company.link, src: art.src, x: home[0], y: home[1], w: art.w, h: art.h, scatter, scatterPhone };
   });
 
   // Left to right by home position, which is also the order they pop in.
@@ -139,12 +140,14 @@ function placeBalloons(): BalloonDef[] {
 }
 
 function toLaunch(company: Company): Launch {
-  const { id, name, year, color, tiles, directoryWidth } = company;
+  const { id, name, date, color, link, tiles, directoryWidth } = company;
   const own = readArt(`${id}.directory`);
   const art = own ?? balloonArt(id);
   const w = directoryWidth ?? (own ? own.w : art.w * DIRECTORY_SCALE);
-  return { id, name, year, color, tiles, logo: art.src, w, h: (w * art.h) / art.w };
+  return { id, name, date, color, link, tiles, logo: art.src, w, h: (w * art.h) / art.w };
 }
 
 export const balloons = placeBalloons();
-export const launches = companies.map(toLaunch);
+// The directory lists the newest launches first. "YYYY-MM" sorts as text, and
+// the sort is stable, so companies in the same month keep their order in content.ts.
+export const launches = [...companies].sort((a, b) => b.date.localeCompare(a.date)).map(toLaunch);

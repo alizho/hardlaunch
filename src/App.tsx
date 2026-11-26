@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Cursor } from "./components/Cursor";
+import { Footer } from "./components/Footer";
 import { Hero } from "./components/Hero";
 import { Launches } from "./components/Launches";
+import { Logo } from "./components/Logo";
+import { RisoPanel } from "./components/RisoPanel";
 import { Sidebar, type Section } from "./components/Sidebar";
-import { StickyLogo } from "./components/StickyLogo";
+import { SoundToggle } from "./components/SoundToggle";
 import { isIntroPending, playIntro } from "./lib/intro";
+import { RISO_PANEL } from "./lib/riso";
 
 export function App() {
   const [active, setActive] = useState<Section>("hero");
@@ -32,12 +36,15 @@ export function App() {
 
   return (
     <>
-      <StickyLogo logoRef={logoRef} />
+      <Logo logoRef={logoRef} />
       <Sidebar active={active} />
+      <SoundToggle />
       <main>
         <Hero logoRef={logoRef} revealed={revealed} />
         <Launches />
       </main>
+      <Footer />
+      {RISO_PANEL && <RisoPanel />}
       <Cursor />
     </>
   );
