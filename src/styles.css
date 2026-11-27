@@ -1104,30 +1104,34 @@ html.intro-lock body {
   overflow: clip;
 }
 
-/* The hero's cloud layer, flipped so it's solid white on top and clear below. */
+/* The hero's cloud layer, flipped so it's solid white on top and clear below.
+   It covers the whole footer: the clouds fill its top --clouds-height, and the
+   shafts of light the shader draws under them reach down into the blue. */
 .footer-clouds {
   position: absolute;
   z-index: -1;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: var(--clouds-height);
+  inset: 0;
   transform: scaleY(-1);
   pointer-events: none;
 }
 
+/* Flipped, so the clouds' span is at the end of the layer. */
 .footer-clouds .hero-white:not([data-shader]) {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 78%);
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) calc(100% - var(--clouds-height)),
+    #fff calc(100% - var(--clouds-height) * 0.22)
+  );
 }
 
-/* Here the clouds fill their whole layer. */
-.footer-clouds .hero-clouds,
-.footer-clouds .hero-clouds-top {
+/* Specific enough to beat the riso look's sizing of the hero's canvas. */
+.site-footer .footer-clouds .hero-clouds {
   top: 0;
+  height: 100%;
 }
 
-.footer-clouds .hero-clouds {
-  height: 100%;
+.footer-clouds .hero-clouds-top {
+  top: calc(100% - var(--clouds-height));
 }
 
 /* Lined up with the directory's table: the mark on its left edge, the
@@ -1151,6 +1155,12 @@ html.intro-lock body {
 
 .footer-mark img {
   -webkit-user-drag: none;
+}
+
+/* The cloud shader draws the mark as a cloud (Clouds.tsx), so the image only
+   holds its place. It stays as the fallback without WebGL. */
+.site-footer:has(.hero-white[data-mark]) .footer-mark img {
+  visibility: hidden;
 }
 
 /* Starts level with the top of the mark. The negative margin takes off the

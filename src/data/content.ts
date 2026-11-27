@@ -32,8 +32,8 @@ export const companies: Company[] = [
   { id: "tomo", name: "Tomo", date: "2026-06", color: "#aba800", link: "https://x.com/justoutquan/status/2070175262973862077", home: [514.13, 9.81], scatter: [-120, -175], scatterPhone: [-20, -135] },
   { id: "eigen", name: "Eigen", date: "2026-04", color: "#7ca600", link: "https://x.com/paulscherer/status/2044812094953164914", home: [1160.1, 7.53], scatter: [95, -230], scatterPhone: [55, -250] },
   { id: "omen", name: "Omen", date: "2026-06", color: "#FF5E00", link: "https://x.com/FounderLaberge/status/2071630096545575317", home: [353.53, 56.92], scatter: [-255, -105], scatterPhone: [-172, -75] },
-  { id: "spur", name: "Spur", date: "2025-04", color: "#FF607E", link: "https://www.linkedin.com/posts/anushka-nijhawan-8380361b1_were-excited-to-share-that-spur-has-raised-activity-7318673319002546178-bY3n", home: [344.07, 150.22], scatter: [-390, -195], scatterPhone: [-125, -205] },
   { id: "listen-labs", name: "Listen Labs", date: "2025-04", color: "#0d00ff", link: "https://www.linkedin.com/posts/juengermann_my-first-three-startups-failed-i-learned-activity-7320831755161063424-vxgT", home: [0, 0], scatter: [-85, 225], scatterPhone: [-60, 255] },
+  { id: "spur", name: "Spur", date: "2025-04", color: "#FF607E", link: "https://www.linkedin.com/posts/anushka-nijhawan-8380361b1_were-excited-to-share-that-spur-has-raised-activity-7318673319002546178-bY3n", home: [344.07, 150.22], scatter: [-390, -195], scatterPhone: [-125, -205] },
   { id: "osmosis", name: "Osmosis", date: "2025-10", color: "#0086C4", link: "https://www.linkedin.com/posts/kasey-zhang_were-excited-to-finally-launch-osmosis-activity-7384264333322584085-Su8T", home: [1336.92, 3.24], scatter: [285, -120], scatterPhone: [140, -140] },
   { id: "fulcrum", name: "Fulcrum", date: "2026-01", color: "#9000c0", link: "https://www.linkedin.com/feed/update/urn:li:activity:7421952680555728897/", home: [1550.31, 82.53], scatter: [370, 90], scatterPhone: [165, 125] },
   { id: "general-intelligence", name: "General Intelligence", date: "2025-09", color: "#CCA600", link: "https://www.x.com/ndrewpignanelli/status/1965452670128587033/" },
@@ -43,6 +43,6 @@ export const companies: Company[] = [
   { id: "andera", name: "Andera", date: "2026-07", color: "#540070", link: "https://www.linkedin.com/posts/aryo-patel_today-were-announcing-anderas-37m-series-ugcPost-7485003453094850560-yIbF/", home: [1646.36, 7.62], scatter: [150, 215], scatterPhone: [70, 240] },
   { id: "corridor", name: "Corridor", date: "2026-09", color: "#D829F0", link: "https://www.linkedin.com/feed/update/urn:li:activity:7507831338272743424/", home: [1407.12, 155.36], scatter: [445, -205], scatterPhone: [183, -35] },
   { id: "haize-labs", name: "Haize Labs", date: "2024-06", color: "#2AA2A0", link: "https://x.com/haizelabs/status/1800936720990384174", home: [81.12, 4.12], scatter: [-330, 215], scatterPhone: [-165, 205] },
-  { id: "coframe", name: "Coframe", date: "2026-11", color: "#000000", link: "https://www.linkedin.com/company/coframe-ai/home/", home: [1247.78, 2], scatter: [245, -250], scatterPhone: [150, -245] },
+  { id: "coframe", name: "Coframe", date: "2026-11", color: "#000000", link: "https://lnkd.in/p/g4tfUn8w", home: [1247.78, 2], scatter: [245, -250], scatterPhone: [150, -245] },
   { id: "general-translation", name: "General Translation", date: "2026-11", color: "#3D75E2", link: "https://x.com/archiemckenzie_/status/2120195855840059638?s=46" },
 ];
