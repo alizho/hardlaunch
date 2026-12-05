@@ -18,14 +18,17 @@ const RING_STAGGER = 0.88; // every other balloon sits this much closer to the l
 const RING_LOGO_GAP = 6; // space a balloon keeps from the logo at the start
 // How far scattered balloons can start from the logo's center, as the half-width
 // and half-height of an oval in design px. Smaller keeps them closer in.
-const SCATTER_REACH: Point = [560, 350];
-const PHONE_SCATTER_REACH: Point = [195, 300];
+const SCATTER_REACH: Point = [640, 390];
+const PHONE_SCATTER_REACH: Point = [200, 330];
 const SCATTER_EDGE = 16; // space scattered balloons keep from the edges of the screen
-const SCATTER_LOGO_GAP = 60; // space scattered balloons keep from the logo
+const SCATTER_LOGO_GAP = 110; // space scattered balloons keep from the logo
 const SCATTER_TRIES = 120;
 // Scrolling this far down, as a share of the screen's height, lets the balloons
 // go to float up. Scrolling back above it sets them circling again.
 const FLOAT_AFTER = 0.04;
+// Scroll parallax: the balloons cover this share of the scroll distance less
+// than the page does, so they hang back behind the content.
+const SCROLL_LAG = 0.3;
 
 // Points spaced evenly by distance around an ellipse, starting half a step past
 // its right edge so the top and bottom halves get the same number.
@@ -117,7 +120,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       const h = logoRect.height / unit;
       world.logo = {
         x: (logoRect.left - heroRect.left) / unit,
-        y: (logoRect.top - heroRect.top) / unit,
+        y: (logoRect.top - heroRect.top - world.shiftY) / unit,
         w: logoRect.width / unit,
         h,
         r: h * 0.3,
@@ -130,7 +133,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       const right = Math.max(logoRect.right, contentRect?.right ?? -Infinity);
       world.content = {
         x: (left - heroRect.left) / unit,
-        y: (top - heroRect.top) / unit,
+        y: (top - heroRect.top - world.shiftY) / unit,
         w: (right - left) / unit,
         h: (bottom - top) / unit,
       };
@@ -228,7 +231,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       const rect = hero.getBoundingClientRect();
       return {
         x: (e.clientX - rect.left) / world.unit,
-        y: (e.clientY - rect.top) / world.unit,
+        y: (e.clientY - rect.top - world.shiftY) / world.unit,
         inside: e.clientY >= rect.top && e.clientY <= rect.bottom,
       };
     };
@@ -308,6 +311,16 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     };
     window.addEventListener("scroll", syncToScroll, { passive: true });
 
+    // The parallax. While the simulation runs, its next frame draws the new
+    // offset; otherwise draw it now.
+    const shift = () => {
+      if (reduced) return;
+      world.shiftY = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight) * SCROLL_LAG;
+      if (!raf) world.render();
+    };
+    shift();
+    window.addEventListener("scroll", shift, { passive: true });
+
     // No intro to wait for (it only plays once per load), so start now.
     syncToScroll();
 
@@ -347,6 +360,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       visibility.disconnect();
       resizeObserver.disconnect();
       window.removeEventListener("scroll", syncToScroll);
+      window.removeEventListener("scroll", shift);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);

@@ -164,6 +164,9 @@ export class BalloonWorld {
   height = 1117;
   logo: Rect = { x: 732, y: 96, w: 264, h: 112, r: 34 };
   unit = 1;
+  // Screen px the whole field is drawn lower than the simulation has it, for the
+  // scroll parallax (BalloonField.tsx). The simulation itself never sees it.
+  shiftY = 0;
 
   pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false };
   grabbed: Body | null = null;
@@ -412,7 +415,7 @@ export class BalloonWorld {
   render() {
     for (const b of this.bodies) {
       const x = (b.x - b.w / 2) * this.unit;
-      const y = (b.y - b.h / 2) * this.unit;
+      const y = (b.y - b.h / 2) * this.unit + this.shiftY;
       const scale = b.scale && Math.abs(b.scale - 1) > 0.001 ? ` scale(${b.scale.toFixed(3)})` : "";
       b.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${b.rot.toFixed(2)}deg)${scale}`;
     }

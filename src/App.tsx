@@ -7,6 +7,7 @@ import { Logo } from "./components/Logo";
 import { RisoPanel } from "./components/RisoPanel";
 import { Sidebar, type Section } from "./components/Sidebar";
 import { SoundToggle } from "./components/SoundToggle";
+import { TopBlur } from "./components/TopBlur";
 import { isIntroPending, playIntro } from "./lib/intro";
 import { RISO_PANEL } from "./lib/riso";
 
@@ -36,6 +37,7 @@ export function App() {
 
   return (
     <>
+      <TopBlur />
       <Logo logoRef={logoRef} />
       <Sidebar active={active} />
       <SoundToggle />

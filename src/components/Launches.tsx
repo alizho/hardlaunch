@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { tileWidths } from "../data/content";
 import { launches, type Launch } from "../lib/companies";
 import { playRowHover, playRowHoverOff } from "../lib/sfx";
@@ -33,10 +33,166 @@ const ROW_STAGGER = 80; // between rows that scroll into view at the same time
 const REVEAL_INSET = 8; // % of the screen's height a row must clear before it shows
 
 const EASE_RATE = 11; // how fast a row's image strip opens and closes; higher settles faster
+const TILE_SCALE = 1.5; // tiles in content.ts (tileWidths) are drawn this much larger
+// An open row's images loop around endlessly and drift sideways on their own.
+const AUTOSCROLL = {
+  speed: 22, // px per second
+  resumeAfter: 2500, // ms after the reader scrolls it themselves
+};
+// Images near either edge of the strip stretch outward and blur, as if pulled
+// past it. The edge zone's width is --edge in styles.css (.launch-tiles-wrap).
+const EDGE_PULL = {
+  stretch: 0.45, // extra width of an image all the way into the edge, as a share
+  blur: 10, // px of blur at the same point
+};
+const COPIES = 3; // the tiles are drawn this many times over so the strip can loop
 
 type Edge = { at: number; speed: number; goal: number };
 
-// Each row opens to a strip of images from the launch.
+// Drags a strip of images sideways with the mouse. Touch and trackpads scroll it natively.
+function dragToScroll(e: PointerEvent<HTMLDivElement>) {
+  if (e.pointerType !== "mouse" || e.button !== 0) return;
+  const el = e.currentTarget;
+  let lastX = e.clientX;
+  // Moves by the change since the last event, so the loop can wrap mid-drag.
+  const move = (ev: globalThis.PointerEvent) => {
+    el.scrollLeft -= ev.clientX - lastX;
+    lastX = ev.clientX;
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    delete el.dataset.dragging;
+  };
+  el.dataset.dragging = "";
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  e.preventDefault();
+}
+
+// The image strip: an endless loop that drifts slowly while the row is open.
+// The tiles are drawn COPIES times; the strip is kept scrolled within the middle
+// copy, jumping a copy's width when it gets too close to either end, which looks
+// the same. Images entering the edges stretch and blur (EDGE_PULL).
+function useCarousel(open: boolean) {
+  const tiles = useRef<HTMLDivElement>(null);
+  const loop = useRef(0); // px width of one copy, gaps included
+
+  const measure = () => {
+    const el = tiles.current;
+    if (!el) return;
+    const items = el.children;
+    const per = items.length / COPIES;
+    loop.current = (items[per] as HTMLElement).offsetLeft - (items[0] as HTMLElement).offsetLeft;
+  };
+
+  // Keeps the strip within the middle copy.
+  const wrap = () => {
+    const el = tiles.current;
+    const width = loop.current;
+    if (!el || !width) return;
+    if (el.scrollLeft < width * 0.5) el.scrollLeft += width;
+    else if (el.scrollLeft > width * 1.5) el.scrollLeft -= width;
+  };
+
+  const pull = () => {
+    const el = tiles.current;
+    if (!el) return;
+    const zone = parseFloat(getComputedStyle(el).scrollPaddingRight) || 0;
+    const view = el.clientWidth;
+    for (const node of el.children) {
+      const tile = node as HTMLElement;
+      const w = tile.offsetWidth;
+      const left = tile.offsetLeft - el.scrollLeft;
+      const right = left + w;
+      // 0 while clear of the edge zone, 1 once wholly past its inner line.
+      const inLeft = Math.min(1, Math.max(0, (zone - left) / w));
+      const inRight = Math.min(1, Math.max(0, (right - (view - zone)) / w));
+      const t = Math.max(inLeft, inRight);
+      const eased = t * t * (3 - 2 * t);
+      if (eased < 0.001) {
+        if (tile.style.transform) {
+          tile.style.transform = "";
+          tile.style.filter = "";
+        }
+        continue;
+      }
+      // Stretches out toward the edge it's going into.
+      tile.style.transformOrigin = inLeft > inRight ? "right center" : "left center";
+      tile.style.transform = `scaleX(${(1 + EDGE_PULL.stretch * eased).toFixed(4)})`;
+      tile.style.filter = `blur(${(EDGE_PULL.blur * eased).toFixed(2)}px)`;
+    }
+  };
+
+  const onScroll = () => {
+    wrap();
+    pull();
+  };
+
+  // Starts with the middle copy's first image where the row's name begins.
+  useLayoutEffect(() => {
+    const el = tiles.current;
+    if (!el) return;
+    const start = () => {
+      measure();
+      const offset = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
+      el.scrollLeft = loop.current - offset;
+      pull();
+    };
+    start();
+    const onResize = () => {
+      measure();
+      wrap();
+      pull();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // The drift. It stops while the pointer is over the strip, and for a moment
+  // after the reader scrolls or drags it.
+  useEffect(() => {
+    const el = tiles.current;
+    if (!open || !el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let pos = el.scrollLeft;
+    let written = el.scrollLeft;
+    let holdUntil = 0;
+    let hovering = false;
+    let frame = 0;
+    let last = performance.now();
+    const enter = () => (hovering = true);
+    const leave = () => (hovering = false);
+    el.addEventListener("pointerenter", enter);
+    el.addEventListener("pointerleave", leave);
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      // Moved by something other than this loop: the reader scrolled it.
+      if (Math.abs(el.scrollLeft - written) > 1) {
+        pos = el.scrollLeft;
+        holdUntil = now + AUTOSCROLL.resumeAfter;
+      }
+      if (!hovering && !("dragging" in el.dataset) && now >= holdUntil && loop.current) {
+        pos += AUTOSCROLL.speed * dt;
+        if (pos > loop.current * 1.5) pos -= loop.current;
+        el.scrollLeft = pos;
+      }
+      written = el.scrollLeft;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("pointerenter", enter);
+      el.removeEventListener("pointerleave", leave);
+    };
+  }, [open]);
+
+  return { tiles, onScroll };
+}
+
+// Each row opens to a strip of images from the launch, with a short write-up under it.
 function Row({
   launch,
   open,
@@ -48,6 +204,20 @@ function Row({
   onToggle: (id: string) => void;
   onEnter: (e: PointerEvent<HTMLLIElement>) => void;
 }) {
+  const carousel = useCarousel(open);
+  // At least as many tiles as tileWidths, so the loop is always wider than the
+  // screen. A company with fewer files repeats them; one with none shows gray.
+  const count = Math.max(launch.media.length, tileWidths.length);
+
+  // Videos only play while their row is open.
+  useEffect(() => {
+    const videos = carousel.tiles.current?.querySelectorAll("video") ?? [];
+    videos.forEach((video) => {
+      if (open) video.play().catch(() => {});
+      else video.pause();
+    });
+  }, [open, carousel.tiles]);
+
   return (
     <li className="launch-row" data-open={open} onPointerEnter={onEnter}>
       <button
@@ -60,20 +230,45 @@ function Row({
         <span className="launch-logo" style={{ width: `${launch.w / 10}rem`, height: `${launch.h / 10}rem` }}>
           <img src={launch.logo} alt="" draggable={false} />
         </span>
-        <span className="launch-name" style={{ color: launch.color }}>{launch.name}</span>
+        <span className="launch-name" style={{ color: open ? undefined : launch.color }}>{launch.name}</span>
+        <span className="launch-type">{launch.type}</span>
+        <span className="launch-founder">{launch.founder}</span>
         <span className="launch-date">{monthLabel(launch.date)}</span>
       </button>
       <div className="launch-strip">
         <div className="launch-strip-clip">
-          <div className="launch-tiles">
-            {tileWidths.map((width, i) => {
-              const tile = launch.tiles?.[i];
-              return (
-                <div key={i} className="launch-tile" style={{ width: `${width / 10}rem` }}>
-                  {tile?.src && <img src={tile.src} alt={tile.alt ?? ""} />}
-                </div>
-              );
-            })}
+          <div className="launch-tiles-wrap">
+            <div className="launch-tiles" ref={carousel.tiles} onPointerDown={dragToScroll} onScroll={carousel.onScroll}>
+              {Array.from({ length: COPIES }, (_, copy) =>
+                Array.from({ length: count }, (_, i) => {
+                  const item = launch.media.length ? launch.media[i % launch.media.length] : undefined;
+                  const width = tileWidths[i % tileWidths.length];
+                  return (
+                    <div
+                      key={`${copy}-${i}`}
+                      className="launch-tile"
+                      style={{ width: `${(width * TILE_SCALE) / 10}rem` }}
+                      aria-hidden={copy !== 1 || undefined}
+                    >
+                      {item?.kind === "image" && <img src={item.src} alt={item.alt} draggable={false} />}
+                      {item?.kind === "video" && (
+                        <video src={item.src} muted loop playsInline preload="metadata" draggable={false} />
+                      )}
+                    </div>
+                  );
+                }),
+              )}
+            </div>
+            <span className="launch-edge" data-side="left" aria-hidden="true" />
+            <span className="launch-edge" data-side="right" aria-hidden="true" />
+          </div>
+          <div className="launch-about">
+            <p className="launch-blurb">{launch.blurb}</p>
+            {launch.backers.length > 0 && (
+              <p className="launch-backers">
+                <span className="launch-backers-label">Backed by</span> {launch.backers.join(", ")}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -85,22 +280,25 @@ export function Launches() {
   const section = useRef<HTMLElement>(null);
   const outline = useRef<HTMLLIElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Only one row is open at a time; opening another closes it.
+  const [openId, setOpenId] = useState<string | null>(null);
   const heights = useRef<number[]>(launches.map(() => 0)); // 0 closed, 1 open
+  const hovered = useRef<HTMLLIElement | null>(null);
 
-  const toggle = (id: string) =>
-    setOpenIds((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
   // Eases each row's image strip toward open or closed.
   useEffect(() => {
     const strips = [...(list.current?.querySelectorAll<HTMLElement>(".launch-strip") ?? [])];
-    const targets = launches.map((launch) => (openIds.has(launch.id) ? 1 : 0));
+    const targets = launches.map((launch) => (launch.id === openId ? 1 : 0));
     const current = heights.current;
-    const write = () => strips.forEach((strip, i) => strip.style.setProperty("--open", current[i].toFixed(5)));
+    const write = () => {
+      strips.forEach((strip, i) => {
+        const full = strip.firstElementChild instanceof HTMLElement ? strip.firstElementChild.offsetHeight : 0;
+        strip.style.height = `${(current[i] * full).toFixed(2)}px`;
+      });
+      followHovered();
+    };
 
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       targets.forEach((target, i) => (current[i] = target));
@@ -120,11 +318,12 @@ export function Launches() {
       });
       if (settled) targets.forEach((target, i) => (current[i] = target));
       write();
-      if (!settled) frame = requestAnimationFrame(tick);
+      if (settled) fitDots();
+      else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [openIds]);
+  }, [openId]);
 
   // One dotted outline for the whole list. It fades in around the first row the
   // mouse reaches, springs to each row after that, and fades out when the mouse
@@ -214,8 +413,9 @@ export function Launches() {
     const el = outline.current;
     if (e.pointerType !== "mouse" || !el) return;
     const m = motion.current;
-    // The outline wraps the row's heading, not its image strip.
-    const row = e.currentTarget.querySelector<HTMLElement>(".launch-head") ?? e.currentTarget;
+    // The outline wraps the whole row, image strip included when it's open.
+    const row = e.currentTarget;
+    hovered.current = row;
     const top = row.offsetTop;
     const arriving = !("active" in el.dataset);
     m.direction = Math.sign(top - m.top.goal);
@@ -243,9 +443,29 @@ export function Launches() {
     playRowHover();
   };
 
+  // While a strip opens or closes, the hovered row's outline grows and shrinks
+  // with it, and follows it if a row above it changes height.
+  const followHovered = () => {
+    const row = hovered.current;
+    const el = outline.current;
+    if (!row || !el || !("active" in el.dataset)) return;
+    const m = motion.current;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top === m.top.goal && bottom === m.bottom.goal) return;
+    m.top.goal = top;
+    m.bottom.goal = bottom;
+    if (!m.raf) {
+      m.top.at = top;
+      m.bottom.at = bottom;
+      draw();
+    }
+  };
+
   const leaveList = (e: PointerEvent) => {
     const el = outline.current;
     if (e.pointerType !== "mouse" || !el || !("active" in el.dataset)) return;
+    hovered.current = null;
     delete el.dataset.active;
     playRowHoverOff();
   };
@@ -289,16 +509,9 @@ export function Launches() {
   return (
     <section id="launches" className="launches" ref={section}>
       <div className="launches-table">
-        <div className="launches-header">
-          <div className="launches-header-left">
-            <span className="header-tag">Logo</span>
-            <span className="header-tag">Company</span>
-          </div>
-          <span className="header-tag">Launched</span>
-        </div>
         <ul className="launch-list" ref={list} onPointerMove={trackPointer} onPointerLeave={leaveList}>
           {launches.map((launch) => (
-            <Row key={launch.id} launch={launch} open={openIds.has(launch.id)} onToggle={toggle} onEnter={enterRow} />
+            <Row key={launch.id} launch={launch} open={openId === launch.id} onToggle={toggle} onEnter={enterRow} />
           ))}
           <li className="launch-outline" ref={outline} aria-hidden="true">
             <svg>

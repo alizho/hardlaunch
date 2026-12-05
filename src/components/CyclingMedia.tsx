@@ -5,9 +5,6 @@ import { useFollow } from "../lib/useFollow";
 
 const YEAR_COLORS: TagColors = { bg: "#82d7ff", fg: "#0089c8" };
 
-const glowShadow = (color: string) =>
-  `inset -0.1509rem 0.1509rem 1.4788rem 0 ${color}, inset 1.0563rem -0.6036rem 3.3994rem 0 rgba(255,255,255,0.74), inset 0 0.4839rem 0.4839rem 0 rgba(0,0,0,0.25), inset 0 0.6036rem 1.863rem 0 rgba(0,0,0,0.25)`;
-
 const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function useReducedMotion() {
@@ -160,7 +157,6 @@ function MainSlot({ item, index, autoplay, onIndex, slotRef }: SlotProps) {
       <Tags item={item} />
       <ParallaxFrame maxRem={0.7} className="main-frame" style={{ borderColor: item.border }}>
         <Slides item={item} index={index} />
-        <div className="thumb-glow" style={{ boxShadow: glowShadow(item.glow) }} />
       </ParallaxFrame>
       <div className="progress" style={{ "--duration": `${item.durationMs}ms` } as CSSProperties}>
         {item.slides.map((slide, i) => (
@@ -192,7 +188,6 @@ function SideSlot({ item, index, autoplay, onIndex, slotRef, onSwap }: SlotProps
         <div className="side-slides">
           <Slides item={item} index={index} />
         </div>
-        <div className="thumb-glow" style={{ boxShadow: glowShadow(item.glow) }} />
       </ParallaxFrame>
       <Caption text={item.slides[index].caption} className="side-caption" />
     </div>

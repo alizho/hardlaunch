@@ -20,7 +20,6 @@ export type Thumbnail = {
   year: string;
   tag: TagColors;
   border: string;
-  glow: string;
   durationMs: number;
   slides: Slide[];
 };
@@ -40,7 +39,6 @@ export const mainThumbnail: Thumbnail = {
   year: "2026",
   tag: { bg: "#ffffff", fg: "#a0a0a0" },
   border: "#c6c6c6",
-  glow: "#00aeff",
   durationMs: 6000,
   slides: [
     { kind: "image", src: "/assets/media/ghost.png", caption: "Launch video" },
@@ -54,7 +52,6 @@ export const sideThumbnails: Thumbnail[] = [
     year: "2026",
     tag: { bg: "#d7ffb1", fg: "#62ca00" },
     border: "#caffaf",
-    glow: "#90ff00",
     durationMs: 5000,
     slides: [
       {
@@ -77,7 +74,6 @@ export const sideThumbnails: Thumbnail[] = [
     year: "2026",
     tag: { bg: "#fffc78", fg: "#b7b300" },
     border: "#f3ff74",
-    glow: "#00aeff",
     durationMs: 7000,
     slides: [
       {
@@ -108,7 +104,14 @@ export const sideThumbnails: Thumbnail[] = [
 //   home: top-left of the balloon in the header, on the 1728-wide Figma frame
 //   scatter / scatterPhone: which part of the even ring around the logo it takes
 //   directoryWidth: width of the logo in the directory row
-//   tiles: up to five images for the expanded directory row. A missing `src` shows gray.
+//   tiles: images for the expanded directory row, used only when the company's
+//     media folder is empty. Easier: drop images and videos into
+//     src/assets/media/<id>/ and they show up on their own (see the README there).
+//   type, founder: shown in the directory row (e.g. "Consumer", "Zain Javaid")
+//   blurb: a sentence or two under the images when the row is open
+//   backers: listed under the blurb (e.g. ["a16z", "Audacious", "Abstract"])
+// Until these are filled in, the directory shows placeholder copy (see
+// PLACEHOLDER in src/lib/companies.ts).
 //
 // To use different art in the directory, add src/assets/logos/<id>.directory.svg
 // at the size it should appear (about 30 wide).
@@ -125,6 +128,10 @@ export type Company = {
   scatterPhone?: Point;
   directoryWidth?: number;
   tiles?: { src?: string; alt?: string }[];
+  type?: string;
+  founder?: string;
+  blurb?: string;
+  backers?: string[];
 };
 
 export const companies: Company[] = [

@@ -28,14 +28,51 @@ export type BalloonDef = {
   scatterPhone: Point;
 };
 
-export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link" | "tiles"> & {
+export type Media = { kind: "image" | "video"; src: string; alt: string };
+
+export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link"> & {
   logo: string;
+  media: Media[]; // the expanded directory row's strip, in order; empty shows gray tiles
   w: number;
   h: number;
+  type: string;
+  founder: string;
+  blurb: string;
+  backers: string[];
+};
+
+// Stand-in copy for directory rows whose company hasn't filled these in yet.
+const PLACEHOLDER = {
+  type: "Consumer",
+  founder: "Zain Javaid",
+  blurb: (name: string) =>
+    `${name} helps companies create task-specific models that beat foundation models at a fraction of the cost.`,
+  backers: ["a16z", "Audacious", "Abstract"],
 };
 
 type Art = { src: string; w: number; h: number };
 type Circle = { x: number; y: number; r: number };
+
+// Images and videos for each company's directory row: whatever is in
+// src/assets/media/<id>/, in filename order (name them 01-…, 02-… to set it).
+const mediaFiles = import.meta.glob<string>(
+  "../assets/media/*/*.{png,jpg,jpeg,webp,avif,gif,mp4,webm,mov,m4v}",
+  { query: "?url", import: "default", eager: true },
+);
+const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
+
+function companyMedia(company: Company): Media[] {
+  const prefix = `../assets/media/${company.id}/`;
+  const found = Object.keys(mediaFiles)
+    .filter((path) => path.startsWith(prefix))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map((path): Media => ({ kind: VIDEO.test(path) ? "video" : "image", src: mediaFiles[path], alt: "" }));
+  if (found.length) return found;
+  // Nothing in the folder: fall back to `tiles` in content.ts.
+  return (company.tiles ?? []).flatMap((tile) =>
+    tile.src ? [{ kind: VIDEO.test(tile.src) ? ("video" as const) : ("image" as const), src: tile.src, alt: tile.alt ?? "" }] : [],
+  );
+}
 
 const files = import.meta.glob<string>("../assets/logos/*.svg", {
   query: "?raw",
@@ -140,11 +177,25 @@ function placeBalloons(): BalloonDef[] {
 }
 
 function toLaunch(company: Company): Launch {
-  const { id, name, date, color, link, tiles, directoryWidth } = company;
+  const { id, name, date, color, link, directoryWidth } = company;
   const own = readArt(`${id}.directory`);
   const art = own ?? balloonArt(id);
   const w = directoryWidth ?? (own ? own.w : art.w * DIRECTORY_SCALE);
-  return { id, name, date, color, link, tiles, logo: art.src, w, h: (w * art.h) / art.w };
+  return {
+    id,
+    name,
+    date,
+    color,
+    link,
+    media: companyMedia(company),
+    logo: art.src,
+    w,
+    h: (w * art.h) / art.w,
+    type: company.type ?? PLACEHOLDER.type,
+    founder: company.founder ?? PLACEHOLDER.founder,
+    blurb: company.blurb ?? PLACEHOLDER.blurb(name),
+    backers: company.backers ?? PLACEHOLDER.backers,
+  };
 }
 
 export const balloons = placeBalloons();

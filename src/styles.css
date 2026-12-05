@@ -1,11 +1,24 @@
 /* 1rem = 10 design px at the 1728-wide Figma frame. */
 
-/* Intern variable font: one file covers every weight and optical size. */
+/* Allo, the primary typeface. */
 @font-face {
-  font-family: "Intern";
-  src: url("/fonts/Intern%5Bopsz,wght%5D.woff2") format("woff2-variations"),
-    url("/fonts/Intern%5Bopsz,wght%5D.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Allo";
+  src: url("/fonts/Allo-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("/fonts/Allo-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("/fonts/Allo-Bold.woff2") format("woff2");
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -84,7 +97,7 @@ body {
   margin: 0;
   background: var(--blue);
   color: var(--blue);
-  font-family: "Intern", system-ui, sans-serif;
+  font-family: "Allo", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   overscroll-behavior: none;
@@ -179,6 +192,56 @@ html.custom-cursor * {
   opacity: 1;
   transform: none;
   transition: opacity 60ms ease, transform 340ms var(--ease-spring);
+}
+
+/* The blur along the top of the screen, building up as the page scrolls (TopBlur.tsx).
+   Four stacked layers, each blurring a little more and reaching a little less
+   far down, so the blur builds toward the top edge instead of starting at a
+   hard line. Under the logo, side menu and sound button. */
+.top-blur {
+  --reach: 13rem; /* how far down the screen it goes */
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--reach);
+  pointer-events: none;
+  /* 0 to 1, raised by TopBlur.tsx as the page scrolls. It scales the blur rather
+     than the band's opacity: below full opacity, a backdrop blur can't see
+     the page under it. */
+  --strength: 0;
+}
+
+.top-blur span {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  -webkit-backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  mask-image: linear-gradient(to bottom, #000 var(--solid), transparent);
+}
+
+.top-blur span:nth-child(1) {
+  --blur: 0.15rem;
+  --solid: 30%;
+}
+
+.top-blur span:nth-child(2) {
+  --blur: 0.4rem;
+  --solid: 20%;
+  bottom: 25%;
+}
+
+.top-blur span:nth-child(3) {
+  --blur: 0.8rem;
+  --solid: 15%;
+  bottom: 50%;
+}
+
+.top-blur span:nth-child(4) {
+  --blur: 1.6rem;
+  --solid: 10%;
+  bottom: 70%;
 }
 
 /* Sticky logo: starts above the tagline and shrinks into the top of the screen,
@@ -827,7 +890,6 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 }
 
 .tag,
-.header-tag,
 .all-launches {
   position: relative;
   display: inline-flex;
@@ -849,8 +911,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 }
 
 .tag::after,
-.all-launches::after,
-.header-tag::after {
+.all-launches::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -881,7 +942,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 .main-frame {
   position: relative;
   height: 50.2rem;
-  border: 0.8029rem solid;
+  border: 0.4rem solid;
   border-radius: 1.6059rem;
   overflow: clip;
 }
@@ -899,8 +960,8 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 
 .main-frame .slide {
   inset: auto;
-  left: -0.803rem;
-  top: -0.803rem;
+  left: -0.4rem;
+  top: -0.4rem;
   width: 78.646rem;
   height: 52.218rem;
 }
@@ -1010,26 +1071,15 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 .side-frame {
   position: relative;
   aspect-ratio: 183.3115 / 112.1943;
-  border: 0.8029rem solid;
+  border: 0.4rem solid;
   border-radius: 2.0074rem;
 }
 
 .side-slides {
   position: absolute;
   inset: 0;
-  border-radius: 1.2rem;
+  border-radius: 1.6074rem; /* the frame's radius less its border */
   overflow: hidden;
-}
-
-.thumb-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: 0.803rem;
-  pointer-events: none;
-}
-
-.side-frame .thumb-glow {
-  border-radius: 1.2rem;
 }
 
 .tag-button {
@@ -1166,34 +1216,6 @@ html.intro-lock body {
   font-family: "Repro Mono", ui-monospace, monospace;
 }
 
-.launches-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.launches-header-left {
-  display: flex;
-  align-items: center;
-  gap: 3.6385rem;
-}
-
-.header-tag {
-  padding: 0.5881rem 0.8402rem;
-  border-radius: 0.8402rem;
-  background: #fff;
-  color: #00afff;
-  font-size: 1.6072rem;
-  letter-spacing: -0.01607rem;
-}
-
-.launches-header .header-tag::after {
-  box-shadow:
-    inset -0.6341rem 0.6737rem 1.1136rem 0 rgba(255, 255, 255, 0.74),
-    inset 0 0.1585rem 0.1585rem 0 rgba(0, 0, 0, 0.25),
-    inset 0 -0.084rem 0.6103rem 0 rgba(0, 0, 0, 0.25);
-}
-
 /* The entrance (see Launches.tsx): each row fades in as it scrolls into view,
    starting blurred and a little low. Rows that arrive together go one after
    another: --delay is set per row. */
@@ -1212,9 +1234,7 @@ html.intro-lock body {
 }
 
 .launch-list {
-  --strip-height: 16.5976rem;
   position: relative;
-  margin-top: 1.7624rem;
   overflow-anchor: none;
 }
 
@@ -1288,9 +1308,12 @@ html.intro-lock body {
   width: 100%;
   padding-top: 1.7624rem;
   padding-bottom: 1.7624rem;
-  display: flex;
+  /* Name, type, founder, launch month. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem 22rem 10rem;
+  column-gap: 2rem;
   align-items: center;
-  justify-content: space-between;
+  text-align: left;
   padding-left: 9.654rem;
   min-height: 2.9rem;
   font-size: 1.4634rem;
@@ -1318,38 +1341,158 @@ html.intro-lock body {
   -webkit-user-drag: none;
 }
 
+.launch-name,
+.launch-type,
+.launch-founder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.launch-type,
+.launch-founder {
+  color: #a3a3a3;
+}
+
 .launch-date {
+  color: var(--blue);
+  text-align: right;
+}
+
+.launch-name,
+.launch-type,
+.launch-founder,
+.launch-date {
+  transition: color 200ms ease;
+}
+
+/* An open row's heading is all blue. */
+.launch-row[data-open="true"] :is(.launch-name, .launch-type, .launch-founder) {
   color: var(--blue);
 }
 
-
+/* Launches.tsx eases the height between 0 and the content's own height. */
 .launch-strip {
-  height: calc(var(--open, 0) * var(--strip-height));
+  height: 0;
   overflow: hidden;
 }
 
-.launch-tiles {
-  display: flex;
-  gap: 1.5919rem;
-  padding: 1.7624rem 0 1.7624rem 9.6648rem;
+.launch-strip-clip {
+  padding-bottom: 2.4rem;
   opacity: 0;
   transition: opacity 240ms ease;
 }
 
-.launch-row[data-open="true"] .launch-tiles {
+.launch-row[data-open="true"] .launch-strip-clip {
   opacity: 1;
   transition-delay: 80ms;
 }
 
+/* Scrolls sideways: trackpad, touch, or dragging with the mouse. */
+.launch-tiles {
+  display: flex;
+  gap: 1.5919rem;
+  position: relative; /* tiles measure their offsetLeft from here */
+  padding: 2rem 0 2rem;
+  margin-top: -0.8rem; /* that top band is clipped by .launch-strip, and fully masked out anyway */
+  /* Read by Launches.tsx: where the first image starts, and the edge zone. */
+  scroll-padding-left: 9.6648rem;
+  scroll-padding-right: var(--edge);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+}
+
+.launch-tiles::-webkit-scrollbar {
+  display: none;
+}
+
+/* The strip loops endlessly (Launches.tsx, useCarousel), so there are always
+   more images past both edges. Images going into an edge stretch and blur
+   (EDGE_PULL in Launches.tsx); on top of that, each edge fades out and blurs
+   whatever is behind it. */
+.launch-tiles-wrap {
+  --edge: 12rem; /* how far in the stretch, blur and fade reach */
+  --edge-blur: 1.2rem;
+  --edge-ramp: 1.2rem; /* the blur fades out above and below the tiles over this */
+  position: relative;
+}
+
+/* Fades out sideways at the edges, and vertically through the padding above and
+   below the images, so the blur from stretched images softens out instead of
+   being cut off at the strip's top and bottom. */
+.launch-tiles {
+  mask-image:
+    linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent),
+    linear-gradient(to bottom, transparent 0.8rem, #000 2rem, #000 calc(100% - 2rem), transparent);
+  mask-composite: intersect;
+}
+
+/* Covers the strip's padding too, fading out vertically, so the blurred tile
+   edges don't end in a hard line. */
+.launch-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--edge);
+  pointer-events: none;
+  backdrop-filter: blur(var(--edge-blur));
+  -webkit-backdrop-filter: blur(var(--edge-blur));
+  --vertical: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--edge-ramp),
+    #000 calc(100% - var(--edge-ramp)),
+    transparent
+  );
+  mask-image: var(--horizontal), var(--vertical);
+  mask-composite: intersect;
+}
+
+.launch-edge[data-side="left"] {
+  left: 0;
+  --horizontal: linear-gradient(to right, #000, transparent);
+}
+
+.launch-edge[data-side="right"] {
+  right: 0;
+  --horizontal: linear-gradient(to left, #000, transparent);
+}
+
+.launch-tiles[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .launch-tile {
   flex: none;
-  height: 13.0728rem;
-  border-radius: 1.7056rem;
+  height: 19.6092rem;
+  border-radius: 1.9rem;
   background: #d9d9d9;
   overflow: hidden;
 }
 
-.launch-tile img {
+.launch-about {
+  padding-left: 9.6648rem;
+  max-width: 60rem;
+  font-family: "Allo", system-ui, sans-serif;
+  font-size: 1.7rem;
+  letter-spacing: -0.017rem;
+  line-height: 1.15;
+  color: var(--blue);
+}
+
+.launch-backers {
+  margin-top: 1rem;
+}
+
+.launch-backers-label {
+  opacity: 0.55;
+}
+
+.launch-tile img,
+.launch-tile video {
   display: block;
   width: 100%;
   height: 100%;
@@ -1362,7 +1505,7 @@ html.intro-lock body {
   .nav-pill[data-moving="true"],
   .nav-label,
   .slide,
-  .launch-tiles {
+  .launch-strip-clip {
     transition: none;
   }
 
@@ -1574,7 +1717,7 @@ html.intro-lock body {
   .main-frame {
     height: auto;
     aspect-ratio: 757 / 502;
-    border-width: 0.5rem;
+    border-width: 0.3rem;
   }
 
   .main-frame .slide {
@@ -1599,8 +1742,12 @@ html.intro-lock body {
   }
 
   .side-frame {
-    border-width: 0.5rem;
+    border-width: 0.3rem;
     border-radius: 1.4rem;
+  }
+
+  .side-slides {
+    border-radius: 1.1rem;
   }
 
   .side-caption {
@@ -1689,37 +1836,34 @@ html.intro-lock body {
     width: 100%;
   }
 
-  .launches-header-left {
-    gap: 1.2rem;
-  }
-
-  .header-tag {
-    font-size: 1.2rem;
-  }
-
+  /* Phones keep the name and month in the heading; type and founder drop out. */
   .launch-head {
+    grid-template-columns: minmax(0, 1fr) auto;
     padding-left: 5.8rem;
     font-size: 1.3rem;
   }
 
+  .launch-type,
+  .launch-founder {
+    display: none;
+  }
+
+  .launch-tiles-wrap {
+    --edge: 6rem;
+  }
+
   .launch-tiles {
-    padding-left: 5.8rem;
+    scroll-padding-left: 5.8rem;
     gap: 0.8rem;
   }
 
-  .launch-list {
-    --strip-height: 11.5248rem;
-  }
-
-  .launch-strip-clip {
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
   .launch-tile {
-    height: 8rem;
-    transform-origin: left;
-    max-width: 12rem;
+    height: 12rem;
+    max-width: 18rem;
+  }
+
+  .launch-about {
+    padding-left: 5.8rem;
+    font-size: 1.4rem;
   }
 }
