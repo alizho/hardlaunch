@@ -227,7 +227,7 @@ export function playIntro() {
     running.push(...shineLogo(INTRO.shine));
 
     // Thumbnails and menu share the same steps, so they run down the page together.
-    find(".main-thumb, .side-thumb").forEach((el, step) =>
+    find(".main-thumb, .side-thumb, .media-card").forEach((el, step) =>
       running.push(pop(el, contentAt(step), step === 0 ? 0.94 : 0.88)),
     );
     find(".nav-icons").forEach((el, step) => running.push(pop(el, contentAt(step), 0.6, 580)));

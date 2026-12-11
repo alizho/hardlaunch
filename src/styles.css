@@ -51,8 +51,13 @@
   --social-unit: calc(4rem / 49);
   --social-size: calc(var(--social-unit) * 32); /* tallest icon */
   --socials-gap: 2.4rem; /* buttons to tagline */
-  --tagline-height: 6.25rem; /* three lines */
+  --tagline-height: 4.2rem; /* two lines */
   --grid-top: 37rem; /* thumbnails */
+  /* How high the "media" layout's cards can be dragged before the clouds take them. */
+  --media-top: 33rem;
+  /* How deep the cloud bank along the hero's bottom is. Cards rest above it and
+     sink into it when dragged down. */
+  --media-bottom-clouds: 16rem;
   /* The white clouds: clear at --clouds-top, solid white by --clouds-solid. */
   --clouds-top: 14rem;
   --clouds-solid: 52.9rem;
@@ -136,7 +141,8 @@ button {
   cursor: -webkit-image-set(url("/assets/cursors/point.png") 1x, url("/assets/cursors/point@2x.png") 2x) 16 3, pointer;
 }
 
-.balloon {
+.balloon,
+.media-card[data-draggable] .media-drag {
   cursor: url("/assets/cursors/open.png") 20 24, grab;
   cursor: -webkit-image-set(url("/assets/cursors/open.png") 1x, url("/assets/cursors/open@2x.png") 2x) 20 24, grab;
 }
@@ -184,7 +190,9 @@ html.custom-cursor * {
 .cursor[data-state="arrow"] .cursor-arrow,
 .cursor[data-state="point"] .cursor-point,
 .cursor[data-state="open"] .cursor-open,
-.cursor[data-state="grab"] .cursor-grab {
+.cursor[data-state="grab"] .cursor-grab,
+.cursor[data-state="prev"] .cursor-prev,
+.cursor[data-state="next"] .cursor-next {
   opacity: 1;
   transform: none;
   transition: opacity 60ms ease, transform 340ms var(--ease-spring);
@@ -436,9 +444,10 @@ html.custom-cursor * {
 /* Hero */
 .hero {
   --balloon-scale: 1;
+  --hero-height: 102rem;
   position: relative;
   isolation: isolate;
-  height: 102rem;
+  height: var(--hero-height);
   overflow: clip;
 }
 
@@ -1155,6 +1164,435 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   aspect-ratio: 3 / 2;
 }
 
+/* "media" layout (THUMBNAIL_LAYOUT in data/content.ts): one component per kind
+   of work, placed by hand around the centre of the page. Positions come from
+   mediaShowcase as unitless design px (--x, --y, --w), turned into rem here. */
+.hero-grid[data-layout="media"] {
+  display: block;
+  width: 0;
+  margin-left: 0;
+}
+
+.media-stage {
+  position: relative;
+}
+
+.media-card {
+  position: absolute;
+  left: calc(var(--x) * 0.1rem);
+  top: calc(var(--y) * 0.1rem);
+  width: calc(var(--w) * 0.1rem);
+  margin: 0;
+}
+
+/* Idle float: a slow drift around a small loop with a hint of tilt. On its
+   own element, since the drag and the cursor follow each move theirs with
+   `translate`. */
+.media-float {
+  animation: media-float var(--float-duration, 10s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+@keyframes media-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(0.25rem, -0.6rem, 0) rotate(0.25deg);
+  }
+  50% {
+    transform: translate3d(0, -0.9rem, 0) rotate(0deg);
+  }
+  75% {
+    transform: translate3d(-0.25rem, -0.4rem, 0) rotate(-0.25deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-float {
+    animation: none;
+  }
+}
+
+.media-card-inner {
+  container-type: inline-size;
+  will-change: translate;
+}
+
+.media-frame {
+  position: relative;
+}
+
+/* The Figma art fills the frame; the screen sits over its inset area. */
+.media-frame-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  /* The zine's shadow (0 0.6rem 1.6rem, 12%), as a drop-shadow so it follows
+     the frame's own outline, the video's cut corner included. A drop-shadow's
+     blur is about half a box-shadow's for the same softness. */
+  filter: drop-shadow(0 0.6rem 0.8rem rgba(0, 0, 0, 0.12));
+}
+
+.media-screen {
+  position: absolute;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Inner shadow over the media, so it reads as set into the frame. */
+.media-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0.15rem 0.5rem rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.media-screen .slide-placeholder {
+  font-size: 1.4rem;
+}
+
+/* video.svg is 329 x 229; its screen is 318 x 185 at (5.27, 4.07), r 17.4. */
+.media-frame-video .media-screen {
+  /* Inset 6 units inside that screen, so its gray shows as a bezel round the
+     media. */
+  left: calc((5.27 + 6) / 329 * 100%);
+  top: calc((4.07 + 6) / 229 * 100%);
+  width: calc((318 - 12) / 329 * 100%);
+  height: calc((185 - 12) / 229 * 100%);
+  border-radius: calc((17.4 - 6) / 329 * 100cqw);
+}
+
+/* Label on the chin, right of the pink button. */
+.media-frame-video .media-tags {
+  position: absolute;
+  right: calc(16 / 329 * 100%);
+  /* Centred in the chin, between the screen's bottom (189.1) and the frame's (228.8). */
+  top: calc(209 / 229 * 100%);
+  translate: 0 -50%;
+}
+
+/* site.svg is 314 x 233: the window is 313.6 x 232.4 at (0, 0), r 22, with a
+   35.2 tall bar. The page fills the window under the bar. */
+.media-frame-site .media-screen {
+  left: 0;
+  top: calc(35.2 / 233 * 100%);
+  width: calc(313.57 / 314 * 100%);
+  height: calc(197.2 / 233 * 100%);
+  border-radius: 0 0 calc(22 / 314 * 100cqw) calc(22 / 314 * 100cqw);
+}
+
+/* Label in the bar, opposite the three buttons. */
+.media-frame-site .media-tags {
+  position: absolute;
+  left: calc(11 / 314 * 100%);
+  top: calc(17.6 / 233 * 100%);
+  translate: 0 -50%;
+}
+
+/* No frames for these two: a white plate holds the label, above the media.
+   The plate is Figma's 121 x 37 label (r 11) and its inner shadows, at 1 Figma
+   px = 0.1rem, sized to whatever it holds. */
+.media-plate {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: 0.8rem;
+  padding: 0.55rem 1.3rem 0.55rem 0.55rem;
+  border-radius: 1.1rem;
+  background: #fff;
+  /* Swapped with the pills': a slight shadow underneath, a pale gray shade
+     inside along the bottom and the white highlight from the top right. (The plate's own inset shading from Figma is on the
+     pills now.) */
+  --shade: #d6dce0;
+  box-shadow:
+    0 0.2rem 0.4rem -0.1rem rgba(0, 0, 0, 0.14),
+    inset 0 -0.14rem 1rem 0 var(--shade),
+    inset 0 -0.26rem 0.26rem 0 var(--shade),
+    inset -1.04rem 1.1rem 1.82rem 0 rgba(255, 255, 255, 0.74);
+}
+
+.media-frame-zine .media-screen,
+.media-frame-merch .media-screen {
+  position: relative;
+}
+
+.media-frame-zine .media-screen {
+  aspect-ratio: 3 / 2;
+  border-radius: 0.4rem;
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12);
+}
+
+.media-frame-zine .media-screen::after {
+  display: none;
+}
+
+/* Merch is a cut-out: no box, no shadow, the whole garment shown. */
+.media-frame-merch .media-screen {
+  aspect-ratio: 1 / 1;
+  overflow: visible;
+}
+
+.media-frame-merch .media-screen::after {
+  display: none;
+}
+
+.media-frame-merch .slide-media {
+  object-fit: contain;
+}
+
+.media-frame-merch .slide-placeholder {
+  border-radius: 1.6rem;
+}
+
+.media-label {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  animation: media-tags-in 360ms var(--ease-spring);
+}
+
+/* Pills on a component, from Figma's 81.6 x 25.8 pill (r 7.9), 1 Figma px =
+   0.1rem: the company's fill and text color, shaded like Figma's 121 x 37
+   label plate (swapped with the plate's look), scaled to the pill's height:
+   pressed in, darker along the top and bottom, with the white highlight from
+   the top right. The shading is a deeper shade of the pill's own color
+   (--pill-shade) rather than Figma's gray. */
+.media-label .tag {
+  height: 2.58rem;
+  padding: 0 0.86rem;
+  border-radius: 0.79rem;
+}
+
+.media-label .tag::after {
+  /* A darker, more saturated shade of the pill's own fill. Browsers without
+     relative colors get a plain darker mix. */
+  --pill-shade: color-mix(in oklch, var(--pill), var(--pill-fg) 45%);
+  box-shadow:
+    inset 0 -0.514rem 0.791rem 0 var(--pill-shade),
+    inset 0 0.206rem 0.206rem 0 var(--pill-shade),
+    inset -0.822rem 0.874rem 1.444rem 0 rgba(255, 255, 255, 0.74),
+    inset 0 0.103rem 0.206rem 0 var(--pill-shade);
+}
+
+@supports (color: oklch(from red l c h)) {
+  .media-label .tag::after {
+    --pill-shade: oklch(from var(--pill) calc(l * 0.85) calc(c * 2) h);
+  }
+}
+
+/* The year is printed on the surface itself, in a darker shade of it. */
+.media-year {
+  font-family: "Repro Mono", ui-monospace, monospace;
+  font-size: 1.5rem;
+  letter-spacing: -0.015rem;
+  line-height: 1;
+  color: var(--year, #a0a0a0);
+}
+
+.media-frame-site {
+  --year: #0089c8;
+}
+
+.media-frame-video {
+  --year: #a3a3a3;
+}
+
+.media-plate {
+  --year: #a8a8a8;
+}
+
+/* Dragging (lib/useDrag.ts, desktop only). */
+.media-card[data-draggable] .media-drag {
+  touch-action: none;
+  user-select: none;
+}
+
+/* Only the frame or label drags (useDrag's handle); the image doesn't. */
+.media-card[data-draggable] .media-drag .media-screen {
+  cursor: url("/assets/cursors/arrow.png") 4 4, auto;
+  cursor: -webkit-image-set(url("/assets/cursors/arrow.png") 1x, url("/assets/cursors/arrow@2x.png") 2x) 4 4, auto;
+  touch-action: auto;
+}
+
+/* The image's left and right halves step back and forward through the
+   examples. Invisible; the cursor shows which way (Cursor.tsx). */
+.media-nav {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+}
+
+.media-nav[data-dir="prev"] {
+  left: 0;
+}
+
+.media-nav[data-dir="next"] {
+  right: 0;
+}
+
+.media-card .media-nav[data-dir="prev"] {
+  cursor: url("/assets/cursors/prev.svg") 14 19, w-resize;
+}
+
+.media-card .media-nav[data-dir="next"] {
+  cursor: url("/assets/cursors/next.svg") 14 19, e-resize;
+}
+
+.media-nav:focus-visible {
+  outline: 0.2rem solid var(--blue);
+  outline-offset: -0.4rem;
+  border-radius: inherit;
+}
+
+/* The cloud strip at the top cloud line (--media-top), in front of the cards:
+   the same riso-printed cloud as the bottom bank, the whole width of the hero.
+   It stays put; only the stretch around a card pushed up past the line shows
+   (revealTopCloud in MediaShowcase.tsx sets --cx and --cw to that card's centre
+   and width, and --engulf to how far past it is, 0 to 1). It swells up from
+   below and thickens as the card goes further, eased so it never pops in. */
+.top-clouds {
+  --swell: calc(var(--engulf, 0) * var(--engulf, 0) * (3 - 2 * var(--engulf, 0)));
+  --reach: 14rem; /* how far past the card's sides it fades out */
+  position: absolute;
+  z-index: 1000;
+  left: 0;
+  right: 0;
+  top: calc(var(--media-top) - 6rem);
+  height: 20rem;
+  pointer-events: none;
+  opacity: calc(var(--swell) * 0.95);
+  transform: translateY(calc((1 - var(--swell)) * 9rem));
+  will-change: transform, opacity;
+  -webkit-mask-image:
+    linear-gradient(
+      to right,
+      transparent calc(var(--cx, 0px) - var(--cw, 0px) / 2 - var(--reach)),
+      #000 calc(var(--cx, 0px) - var(--cw, 0px) / 2),
+      #000 calc(var(--cx, 0px) + var(--cw, 0px) / 2),
+      transparent calc(var(--cx, 0px) + var(--cw, 0px) / 2 + var(--reach))
+    ),
+    linear-gradient(to bottom, #000 60%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent calc(var(--cx, 0px) - var(--cw, 0px) / 2 - var(--reach)),
+      #000 calc(var(--cx, 0px) - var(--cw, 0px) / 2),
+      #000 calc(var(--cx, 0px) + var(--cw, 0px) / 2),
+      transparent calc(var(--cx, 0px) + var(--cw, 0px) / 2 + var(--reach))
+    ),
+    linear-gradient(to bottom, #000 60%, transparent);
+  mask-composite: intersect;
+}
+
+.top-clouds[data-shader] .front-clouds-canvas {
+  display: block;
+}
+
+/* The bank of cloud along the hero's bottom (<Clouds front> in Hero.tsx), in
+   front of the cards. White on the white page, so it's only seen where a card
+   is dragged down into it. Its riso halftone prints the cloud as white dots. */
+.front-clouds {
+  position: absolute;
+  z-index: 1000;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--media-bottom-clouds);
+  pointer-events: none;
+  /* Without WebGL: a plain fade to white. */
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 15%, #fff);
+}
+
+.front-clouds[data-shader] {
+  background: none;
+}
+
+.front-clouds-top {
+  position: absolute;
+  top: 0;
+  height: 0;
+}
+
+.front-clouds-canvas {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+.front-clouds[data-shader] .front-clouds-canvas {
+  display: block;
+}
+
+/* Room under the cards for the bank, so none of them rest in it. */
+.hero:has(> .hero-grid[data-layout="media"]) {
+  --hero-height: 118rem;
+}
+
+
+@keyframes media-tags-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/* A slower crossfade than the other layouts, to match the slow cycle. */
+.media-screen .slide {
+  transition-duration: 900ms;
+}
+
+/* Phones: the hand placement doesn't fit, so two columns in a plain grid. */
+@media (max-width: 899px) {
+  .hero-grid[data-layout="media"] {
+    width: 100%;
+  }
+
+  .media-stage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.4rem 1.6rem;
+    align-items: end;
+  }
+
+  .media-card {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+  }
+
+  .media-label .tag,
+  .media-year {
+    font-size: 1.1rem;
+  }
+
+  .media-label .tag {
+    height: 2rem;
+    padding: 0 0.6rem;
+  }
+
+  .front-clouds,
+  .top-clouds {
+    display: none;
+  }
+}
+
 .balloons {
   position: absolute;
   inset: 0;
@@ -1203,7 +1641,7 @@ html.off-white .hero-white {
 }
 
 /* Page-load intro: see lib/intro.ts for the timeline. */
-html[data-intro="pending"] :is(.site-logo a, .hero-white, .tagline, .social, .main-thumb, .side-thumb, .sidebar, .balloon img) {
+html[data-intro="pending"] :is(.site-logo a, .hero-white, .tagline, .social, .main-thumb, .side-thumb, .media-card, .sidebar, .balloon img) {
   opacity: 0;
 }
 
@@ -1434,6 +1872,12 @@ html.intro-lock body {
   --edge-blur: 1.2rem;
   --edge-ramp: 1.2rem; /* the blur fades out above and below the tiles over this */
   position: relative;
+  /* The same white as .launches, painted here too. While the strip fades in
+     (.launch-strip-clip under opacity 1), that fading element is the edges'
+     backdrop root, so their backdrop-filter sees only what's inside it: without
+     this, the tiles blur against transparency, then snap to blurring against
+     the page's white the moment the fade finishes. */
+  background: #fff;
 }
 
 /* Fades out sideways at the edges, and vertically through the padding above and
@@ -1478,8 +1922,13 @@ html.intro-lock body {
 }
 
 .launch-tiles[data-dragging] {
-  cursor: grabbing;
   user-select: none;
+}
+
+.launch-tiles[data-dragging],
+.launch-tiles[data-dragging] .launch-tile {
+  cursor: url("/assets/cursors/grab.png") 19 22, grabbing;
+  cursor: -webkit-image-set(url("/assets/cursors/grab.png") 1x, url("/assets/cursors/grab@2x.png") 2x) 19 22, grabbing;
 }
 
 .launch-tile {
@@ -1578,8 +2027,11 @@ html.intro-lock body {
   object-fit: cover;
 }
 
+/* Every tile opens (Zoom in Launches.tsx): the pointing hand, as on links.
+   Cursor.tsx shows the same while its animated cursor is on. */
 .launch-tile[data-zoomable] {
-  cursor: zoom-in;
+  cursor: url("/assets/cursors/point.png") 16 3, pointer;
+  cursor: -webkit-image-set(url("/assets/cursors/point.png") 1x, url("/assets/cursors/point@2x.png") 2x) 16 3, pointer;
 }
 
 /* Fully open, the strip eases to a new height (an image clicked open or
@@ -1619,11 +2071,84 @@ html.intro-lock body {
   border-radius: 1.9rem;
 }
 
-.launch-zoom-caption {
+/* A gray tile opened: the same gray, in the tile's shape (aspect-ratio is set
+   in Launches.tsx). */
+.launch-zoom-placeholder {
+  background: #d9d9d9;
+}
+
+/* Phones: under the image, the caption on the left and the back button on the
+   right. Desktop puts them in a column to the image's right (below). */
+.launch-zoom-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.6rem;
   margin-top: 1.1rem;
-  font-size: 1.7rem;
-  letter-spacing: -0.017rem;
-  line-height: 1;
+}
+
+.launch-zoom-back {
+  flex: none;
+  order: 1;
+  gap: 0.5rem;
+  border: 0;
+  cursor: pointer;
+}
+
+.launch-zoom-back-arrow {
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.launch-zoom-back:focus-visible {
+  outline: 0.2rem solid var(--blue);
+  outline-offset: 0.2rem;
+}
+
+@media (min-width: 900px) {
+  /* The image on the left, sized to itself so the column hugs its right edge;
+     the column starts level with the image's top. */
+  .launch-zoom {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr);
+    column-gap: 4.4rem;
+    align-items: start;
+  }
+
+  .launch-zoom-media {
+    width: auto;
+    max-width: 100%;
+  }
+
+  /* No picture to size it: it takes a height, and its width from its shape. */
+  .launch-zoom-placeholder {
+    height: min(80vh, 44rem);
+  }
+
+  .launch-zoom-side {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 1.2rem;
+    margin-top: 0;
+  }
+
+  .launch-zoom-back {
+    order: 0;
+  }
+}
+
+/* Set like the blurb under it (.launch-about). */
+.launch-zoom-caption {
+  font-family: "Allo", system-ui, sans-serif;
+  font-size: 1.45rem;
+  letter-spacing: -0.0145rem;
+  line-height: 1.2;
   color: var(--blue);
 }
 
@@ -1812,20 +2337,22 @@ html.intro-lock body {
     font-size: min(calc(100vw / 43), 16px);
   }
 
+  /* The landing sits 2rem higher than it did; the logo's start in Logo.tsx
+     (PHONE.start) moves with it. */
   :root {
-    --content-top: 20.2rem;
+    --content-top: 18.2rem;
     --social-unit: calc(3.6rem / 49);
     --socials-gap: 2rem;
-    --tagline-height: 5.52rem; /* three lines */
+    --tagline-height: 3.7rem; /* two lines */
     /* Follows the lower logo and tagline, so the white text stays on the blue. */
-    --clouds-top: 20rem;
-    --clouds-solid: 58rem;
+    --clouds-top: 18rem;
+    --clouds-solid: 56rem;
   }
 
   .hero {
     --balloon-scale: 0.58;
     height: auto;
-    padding: 33.5rem 1.6rem 4rem;
+    padding: 31.5rem 1.6rem 4rem;
   }
 
   .site-logo {
@@ -1999,7 +2526,7 @@ html.intro-lock body {
   }
 
   .launch-zoom-caption {
-    font-size: 1.4rem;
+    font-size: 1.25rem;
   }
 
   .launch-about {

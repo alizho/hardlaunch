@@ -71,6 +71,7 @@ const EDGE_PULL = {
   stretch: 0.45, // extra width of an image all the way into the edge, as a share
   blur: 10, // px of blur at the same point
 };
+const TILE_HEIGHT = 19.6092; // rem; .launch-tile's height in styles.css, for a gray tile's shape
 const COPIES = 3; // the tiles are drawn this many times over so the strip can loop
 
 // How fast dots grow in or shrink away as the outline grows and shrinks;
@@ -231,9 +232,15 @@ function useCarousel(open: boolean) {
   return { tiles, onScroll };
 }
 
-// A clicked image, opened across the strip's full width with its caption under
-// it. Any click, or Escape, closes it again.
-function Zoom({ item, onClose }: { item: Media; onClose: () => void }) {
+// A clicked image, opened in the strip's place. On desktop a column to its right
+// holds a back button with the caption under it; on phones they sit under the
+// image. The back button, any other click, or Escape closes it again.
+// A gray tile (a company with no files yet) opens too, as a gray panel of the
+// tile's shape, so the layout reads the same before the media arrives.
+type Zoomed = Media | { kind: "placeholder"; key: string; aspect: number; caption: string };
+const zoomKey = (item: Zoomed) => (item.kind === "placeholder" ? item.key : item.src);
+
+function Zoom({ item, onClose }: { item: Zoomed; onClose: () => void }) {
   const close = useRef(onClose);
   close.current = onClose;
 
@@ -252,16 +259,28 @@ function Zoom({ item, onClose }: { item: Media; onClose: () => void }) {
 
   return (
     <figure className="launch-zoom">
-      {item.kind === "image" ? (
+      {item.kind === "image" && (
         <img className="launch-zoom-media" src={item.src} alt={item.alt} draggable={false} />
-      ) : (
+      )}
+      {item.kind === "video" && (
         <video className="launch-zoom-media" src={item.src} muted loop playsInline autoPlay aria-label={item.alt} />
       )}
-      {item.caption && (
-        <figcaption className="launch-zoom-caption">
-          <span key={item.src} className="caption-text">{item.caption}</span>
-        </figcaption>
+      {item.kind === "placeholder" && (
+        <div className="launch-zoom-media launch-zoom-placeholder" style={{ aspectRatio: item.aspect }} />
       )}
+      <div className="launch-zoom-side">
+        <button type="button" className="launch-zoom-back launch-backers-label" onClick={() => close.current()}>
+          <svg className="launch-zoom-back-arrow" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M8 5H2M4.5 2.5 2 5l2.5 2.5" />
+          </svg>
+          Back
+        </button>
+        {item.caption && (
+          <figcaption className="launch-zoom-caption">
+            <span key={zoomKey(item)} className="caption-text">{item.caption}</span>
+          </figcaption>
+        )}
+      </div>
     </figure>
   );
 }
@@ -279,7 +298,7 @@ function Row({
   onEnter: (e: PointerEvent<HTMLLIElement>) => void;
 }) {
   // The image clicked open, if any; closing the row closes it too.
-  const [zoomed, setZoomed] = useState<Media | null>(null);
+  const [zoomed, setZoomed] = useState<Zoomed | null>(null);
   const carousel = useCarousel(open && !zoomed);
   useEffect(() => {
     if (!open) setZoomed(null);
@@ -326,12 +345,19 @@ function Row({
                     <div
                       key={`${copy}-${i}`}
                       className="launch-tile"
-                      data-zoomable={item ? "true" : undefined}
+                      data-zoomable="true"
                       style={{ width: `${(width * TILE_SCALE) / 10}rem` }}
                       aria-hidden={copy !== 1 || undefined}
                       onClick={() => {
-                        if (!item || carousel.tiles.current?.dataset.dragged !== undefined) return;
-                        setZoomed(item);
+                        if (carousel.tiles.current?.dataset.dragged !== undefined) return;
+                        setZoomed(
+                          item ?? {
+                            kind: "placeholder",
+                            key: `placeholder-${i}`,
+                            aspect: (width * TILE_SCALE) / 10 / TILE_HEIGHT,
+                            caption: `Image ${i + 1} coming soon`,
+                          },
+                        );
                       }}
                     >
                       {item?.kind === "image" && <img src={item.src} alt={item.alt} draggable={false} />}
@@ -345,7 +371,7 @@ function Row({
             </div>
             <span className="launch-edge" data-side="left" aria-hidden="true" />
             <span className="launch-edge" data-side="right" aria-hidden="true" />
-            {zoomed && <Zoom key={zoomed.src} item={zoomed} onClose={() => setZoomed(null)} />}
+            {zoomed && <Zoom key={zoomKey(zoomed)} item={zoomed} onClose={() => setZoomed(null)} />}
           </div>
           <div className="launch-about">
             <p className="launch-blurb">{launch.blurb}</p>

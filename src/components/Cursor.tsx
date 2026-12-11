@@ -1,22 +1,32 @@
 import { useEffect, useRef } from "react";
 
-type CursorState = "arrow" | "point" | "open" | "grab";
+type CursorState = "arrow" | "point" | "open" | "grab" | "prev" | "next";
 
 // `width` is the size shown, and `x`/`y` the hotspot inside each image, in px.
-// Keep the hotspots the same as the ones in styles.css.
-const CURSORS: { state: CursorState; width: number; x: number; y: number }[] = [
+// Keep the hotspots the same as the ones in styles.css. `src` defaults to the
+// state's PNG.
+const CURSORS: { state: CursorState; width: number; x: number; y: number; src?: string }[] = [
   { state: "arrow", width: 39, x: 4, y: 4 },
   { state: "point", width: 40, x: 16, y: 3 },
   { state: "open", width: 39, x: 20, y: 24 },
   { state: "grab", width: 37, x: 19, y: 22 },
+  // Over the left and right halves of a media card's image (MediaShowcase.tsx).
+  { state: "prev", width: 28, x: 14, y: 19, src: "/assets/cursors/prev.svg" },
+  { state: "next", width: 28, x: 14, y: 19, src: "/assets/cursors/next.svg" },
 ];
 
 function stateFor(target: EventTarget | null): CursorState {
   if (document.documentElement.classList.contains("is-grabbing")) return "grab";
   if (!(target instanceof Element)) return "arrow";
   if (target.closest('[aria-disabled="true"]')) return "arrow";
-  if (target.closest(".balloon")) return "open";
-  if (target.closest("a, button")) return "point";
+  const nav = target.closest<HTMLElement>(".media-nav");
+  if (nav) return nav.dataset.dir === "prev" ? "prev" : "next";
+  // The rest of a media card's image doesn't drag it.
+  if (target.closest(".media-screen")) return "arrow";
+  if (target.closest(".balloon, .media-card[data-draggable] .media-drag")) return "open";
+  // A directory strip: grabbed while dragged sideways, and each image opens.
+  if (target.closest(".launch-tiles[data-dragging]")) return "grab";
+  if (target.closest("a, button, .launch-tile[data-zoomable]")) return "point";
   return "arrow";
 }
 
@@ -74,11 +84,11 @@ export function Cursor() {
 
   return (
     <div ref={ref} className="cursor" data-state="arrow" data-visible="false" aria-hidden="true">
-      {CURSORS.map(({ state, width, x, y }) => (
+      {CURSORS.map(({ state, width, x, y, src }) => (
         <img
           key={state}
           className={`cursor-img cursor-${state}`}
-          src={`/assets/cursors/${state}@2x.png`}
+          src={src ?? `/assets/cursors/${state}@2x.png`}
           width={width}
           alt=""
           style={{ left: -x, top: -y, transformOrigin: `${x}px ${y}px` }}

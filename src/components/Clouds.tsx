@@ -10,6 +10,17 @@ const RISO_RESOLUTION = 2;
 const SPEED = 2;
 // With `light` (the footer), how bright the shafts of light under the clouds get at their brightest.
 const RAYS = 0.6;
+// The front cloud bank (`front`, the "media" layout's bottom edge) is printed
+// more heavily than the sky: FRONT_INK is how fully it turns into dots (the
+// sky uses the riso panel's halftone, 0.55), FRONT_CRISP how much sharper
+// its dots are, and FRONT_SPREAD how much bigger they print (ink gain).
+const FRONT_INK = 1;
+const FRONT_CRISP = 0.75;
+const FRONT_SPREAD = 1;
+// How fast the front bank churns and drifts, relative to the sky, and how far
+// (as a share of its depth) each of its layers rises and falls.
+const FRONT_SPEED = 3.5;
+const FRONT_SWELL = 0.1;
 // With `markSrc` (the footer's HL), the mark is drawn into the clouds as a cloud
 // of its own: rasterized this wide, blurred by this much, with this much clear
 // room around it for the blur and the wisps to spread into (all in texture px).
@@ -34,6 +45,11 @@ void main() {
 // halftone screen: blue dots that shrink to nothing as the sky turns white.
 const FRAGMENT = `
 precision highp float;
+const float FRONT_INK = ${FRONT_INK.toFixed(3)};
+const float FRONT_CRISP = ${FRONT_CRISP.toFixed(3)};
+const float FRONT_SPREAD = ${FRONT_SPREAD.toFixed(3)};
+const float FRONT_SPEED = ${FRONT_SPEED.toFixed(3)};
+const float FRONT_SWELL = ${FRONT_SWELL.toFixed(3)};
 uniform float uRays;
 uniform sampler2D uMarkTex;
 uniform vec4 uMark; // the mark texture's box: left, top, width, height, as fractions of the canvas
@@ -131,6 +147,11 @@ void main() {
   if (v > 0.0) {
     // Sized by the clouds' height, so they keep their shape at any width.
     vec2 p = vec2(gl_FragCoord.x / (uSize.y * span), v);
+#ifdef FRONT
+    // This canvas is much shorter than the hero's clouds; scaled so its
+    // billows come out the same size on screen.
+    p *= 0.42;
+#endif
 
     // Wide, flat billows that drift sideways while slowly changing shape.
     vec2 q = p * vec2(0.42, 0.95) + vec2(t * 0.6, 0.0);
@@ -140,7 +161,34 @@ void main() {
     float wisp = fbm(p * vec2(1.0, 2.1) + vec2(-t * 1.1, t * 0.3) + warp);
     float n = mix(billow, wisp, 0.3) - 0.5;
 
+#ifdef FRONT
+    // In front of the cards: three banks, each starting lower and printing
+    // more solidly than the one behind it, so a card dragged down passes
+    // through faint wisps first, then thicker cloud, then solid white. Each
+    // has its own noise, drifting at its own pace.
+    float alpha = 0.0;
+    // Faster than the sky, so the motion reads at a glance.
+    float tf = t * FRONT_SPEED;
+    for (int i = 0; i < 3; i++) {
+      float k = float(i);
+      // Each bank drifts the other way from the one behind it, so they slide
+      // past each other, and slowly rises and falls on its own beat.
+      float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+      float swell = FRONT_SWELL * sin(tf * (1.3 + k * 0.4) + k * 2.1);
+      float start = clamp(k * 0.2 + swell, 0.0, 0.6); // where this bank begins, down the canvas
+      float strength = 0.35 + k * 0.325;    // 0.35, 0.675, 1.0
+      float vi = (v - start) / (1.0 - start);
+      if (vi <= 0.0) continue;
+      vec2 qi = p * vec2(0.42, 0.95) + vec2(dir * tf * (0.5 + k * 0.25) + k * 7.3, k * 3.1);
+      vec2 wi = vec2(fbm(qi + vec2(0.0, tf * 0.5)), fbm(qi + vec2(5.2, 1.3) - vec2(0.0, tf * 0.4)));
+      float bi = fbm(qi + 1.6 * wi + vec2(-tf * 0.3, tf * 0.2));
+      float si = fbm(p * vec2(1.0, 2.1) + vec2(-dir * tf * (1.1 + k * 0.3), tf * 0.3) + wi + k * 11.0);
+      float ni = mix(bi, si, 0.3) - 0.5;
+      alpha = 1.0 - (1.0 - alpha) * (1.0 - haze(vi, ni) * strength);
+    }
+#else
     float alpha = haze(v, n);
+#endif
 #ifdef LIGHT
     // Chromatic aberration: the pink and lime parts of the haze sit a little
     // above and below the white, so its soft edge splits into faint color.
@@ -226,6 +274,24 @@ void main() {
   color += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0 * step(0.002, color.a);
   color = clamp(color, 0.0, 1.0);
 
+#ifdef FRONT
+  if (uHalftone > 0.0) {
+    // Printed the other way round from the sky: the cloud's white is the ink,
+    // in dots that grow with it, and between them the card shows through.
+    float s = sin(uAngle);
+    float c = cos(uAngle);
+    vec2 cell = mat2(c, -s, s, c) * (gl_FragCoord.xy / uPx) / uCell;
+    float dist = length(fract(cell) - 0.5);
+    float edge = 0.75 / (uCell * uPx) + uSoft * 0.25 * (1.0 - FRONT_CRISP);
+    // Ink gain: dots print fatter than the cloud's coverage, so they read solid.
+    float cover = pow(color.a, FRONT_SPREAD);
+    float radius = mix(-edge, 0.7071 + edge, sqrt(cover));
+    float ink = 1.0 - smoothstep(radius - edge, radius + edge, dist);
+    color = mix(color, vec4(ink), FRONT_INK);
+  }
+  gl_FragColor = color; // premultiplied
+  return;
+#endif
   if (uHalftone > 0.0) {
     // How much blue ink this spot gets. Each cell of the rotated grid holds one
     // ink dot, sized so that full ink closes the gaps between dots completely.
@@ -259,11 +325,11 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 // WebGL isn't available (the CSS gradient on .hero-white stays as the fallback).
 // `light` builds the footer's version: chromatic fringes on the haze and shafts
 // of light below it. Without it the program is the plain hero clouds.
-function setup(canvas: HTMLCanvasElement, light: boolean) {
+function setup(canvas: HTMLCanvasElement, light: boolean, front: boolean) {
   const gl = canvas.getContext("webgl", { antialias: false, depth: false, stencil: false });
   if (!gl) return null;
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, (light ? "#define LIGHT\n" : "") + FRAGMENT);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, (light ? "#define LIGHT\n" : "") + (front ? "#define FRONT\n" : "") + FRAGMENT);
   const program = gl.createProgram();
   if (!vertex || !fragment || !program) return null;
   gl.attachShader(program, vertex);
@@ -357,9 +423,15 @@ type CloudsProps = {
   // the layer.
   markSrc?: string;
   markBox?: RefObject<HTMLElement | null>;
+  // A bank of cloud drawn in front of other content instead of behind it (the
+  // "media" layout's bottom edge): clear where there's no cloud, even with the
+  // riso look on, so it can't be seen over the white page. Placed by its CSS
+  // class, given as `className`.
+  front?: boolean;
+  className?: string;
 };
 
-export function Clouds({ light = false, markSrc, markBox }: CloudsProps) {
+export function Clouds({ light = false, markSrc, markBox, front = false, className = "hero-white" }: CloudsProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
@@ -370,7 +442,7 @@ export function Clouds({ light = false, markSrc, markBox }: CloudsProps) {
     const topMark = topRef.current;
     if (!layer || !canvas || !topMark) return;
 
-    let gl = setup(canvas, light);
+    let gl = setup(canvas, light, front);
     if (!gl) return;
     layer.dataset.shader = "";
     let markRaster: Awaited<ReturnType<typeof rasterizeMark>> = null;
@@ -481,7 +553,7 @@ export function Clouds({ light = false, markSrc, markBox }: CloudsProps) {
       delete layer.dataset.mark;
     };
     const onRestored = () => {
-      gl = setup(canvas, light);
+      gl = setup(canvas, light, front);
       if (!gl) return;
       layer.dataset.shader = "";
       if (markRaster) {
@@ -506,12 +578,12 @@ export function Clouds({ light = false, markSrc, markBox }: CloudsProps) {
       delete layer.dataset.shader;
       delete layer.dataset.mark;
     };
-  }, [light, markSrc, markBox]);
+  }, [light, markSrc, markBox, front]);
 
   return (
-    <div className="hero-white" ref={layerRef} aria-hidden="true">
-      <div className="hero-clouds-top" ref={topRef} />
-      <canvas className="hero-clouds" ref={canvasRef} />
+    <div className={className} ref={layerRef} aria-hidden="true">
+      <div className={front ? "front-clouds-top" : "hero-clouds-top"} ref={topRef} />
+      <canvas className={front ? "front-clouds-canvas" : "hero-clouds"} ref={canvasRef} />
     </div>
   );
 }

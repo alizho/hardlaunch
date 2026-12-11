@@ -11,7 +11,7 @@ const pillStyle = ({ bg, fg }: TagColors) => ({ "--pill": bg, color: fg }) as CS
 
 const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(prefersReducedMotion);
   useEffect(() => {
     const query = matchMedia("(prefers-reduced-motion: reduce)");
@@ -34,7 +34,7 @@ function useAutoAdvance(item: Thumbnail, index: number, enabled: boolean, onInde
   }, [item.name, item.durationMs, index, length, enabled]);
 }
 
-function SlideMedia({ slide, active }: { slide: Slide; active: boolean }) {
+export function SlideMedia({ slide, active }: { slide: Slide; active: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ function ParallaxFrame({
   );
 }
 
-function TagButton({ item, onSwap }: { item: Thumbnail; onSwap: () => void }) {
+function TagButton({ item, onSwap }: { item: Pick<Thumbnail, "name" | "tag">; onSwap: () => void }) {
   const { hitRef, targetRef } = useFollow<HTMLSpanElement, HTMLButtonElement>(0.3);
   return (
     <span className="pill-hit" ref={hitRef}>
@@ -131,7 +131,7 @@ function Caption({ text, className }: { text: string; className: string }) {
   );
 }
 
-function Tags({ item, onSwap }: { item: Thumbnail; onSwap?: () => void }) {
+export function Tags({ item, onSwap }: { item: Pick<Thumbnail, "name" | "year" | "tag">; onSwap?: () => void }) {
   const style = pillStyle(item.tag);
   return (
     <div className="tags">

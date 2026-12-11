@@ -36,8 +36,10 @@ const placeholders = (from: number, to: number, total: number): Slide[] =>
 //   "feature" — one large thumbnail with two smaller ones beside it (mainThumbnail + sideThumbnails)
 //   "grid"     — six equal thumbnails, 2 rows by 3 columns (gridThumbnails)
 //   "grid-2x2" — four equal thumbnails, 2 rows by 2 columns (the first four of gridThumbnails)
-export type ThumbnailLayout = "feature" | "grid" | "grid-2x2";
-export const THUMBNAIL_LAYOUT: ThumbnailLayout = "grid";
+//   "media"    — one component per kind of work (video, zine, site, merch),
+//                 scattered, each cycling through its own examples (mediaShowcase)
+export type ThumbnailLayout = "feature" | "grid" | "grid-2x2" | "media";
+export const THUMBNAIL_LAYOUT: ThumbnailLayout = "media";
 
 const ghost: Thumbnail = {
   name: "Ghost",
@@ -100,6 +102,99 @@ export const sideThumbnails: Thumbnail[] = [eigen, tomo];
 // "grid" and "grid-2x2" layouts, in reading order (top row left to right, then
 // the next row). The 2x2 grid shows only the first four.
 export const gridThumbnails: Thumbnail[] = [ghost, eigen, tomo, metis, osmosis, spur];
+
+// "media" layout: one component per kind of work, each slowly cycling through
+// its own examples. An example's pills show the company it was made for.
+//
+// Where each component sits, in design px (rem x 10) on the 1728-wide frame:
+//   x: from the centre of the page to the component's left edge
+//   y: from the top of the thumbnail area (--grid-top) to the component's top
+//   width: the component's width; its height follows from its frame
+//   z: stacking, higher is in front
+// offsetMs delays a component's first change, so they don't all switch at once.
+export type MediaKind = "video" | "zine" | "site" | "merch";
+
+export type MediaExample = Pick<Thumbnail, "name" | "year" | "tag"> & { slide: Slide };
+
+export type MediaComponent = {
+  kind: MediaKind;
+  x: number;
+  y: number;
+  width: number;
+  z: number;
+  durationMs: number;
+  offsetMs: number;
+  examples: MediaExample[];
+};
+
+const example = (company: Thumbnail, slide: Slide): MediaExample => ({
+  name: company.name,
+  year: company.year,
+  tag: company.tag,
+  slide,
+});
+
+const placeholder = (company: Thumbnail, label: string): MediaExample =>
+  example(company, { kind: "placeholder", label, caption: label });
+
+export const mediaShowcase: MediaComponent[] = [
+  {
+    kind: "video",
+    x: -440,
+    y: 10,
+    width: 380,
+    z: 2,
+    durationMs: 7000,
+    offsetMs: 0,
+    examples: [
+      example(eigen, { kind: "image", src: "/assets/media/eigen.png", caption: "Launch video" }),
+      example(osmosis, { kind: "image", src: "/assets/media/osmosis.png", caption: "Launch video" }),
+      example(spur, { kind: "image", src: "/assets/media/spur.png", caption: "Launch video" }),
+    ],
+  },
+  {
+    kind: "zine",
+    x: 80,
+    y: 50,
+    width: 345,
+    z: 1,
+    durationMs: 8000,
+    offsetMs: 2600,
+    examples: [
+      example(ghost, { kind: "image", src: "/assets/media/zine.png", caption: "Zine" }),
+      placeholder(osmosis, "Zine 2"),
+      placeholder(spur, "Zine 3"),
+    ],
+  },
+  {
+    kind: "site",
+    x: 0,
+    y: 265,
+    width: 370,
+    z: 3,
+    durationMs: 7500,
+    offsetMs: 1300,
+    examples: [
+      example(tomo, { kind: "image", src: "/assets/media/tomo.png", caption: "Website" }),
+      placeholder(eigen, "Site 2"),
+      placeholder(metis, "Site 3"),
+    ],
+  },
+  {
+    kind: "merch",
+    x: -350,
+    y: 315,
+    width: 290,
+    z: 2,
+    durationMs: 8500,
+    offsetMs: 3900,
+    examples: [
+      example(metis, { kind: "image", src: "/assets/media/metis.png", caption: "Merch" }),
+      placeholder(ghost, "Merch 2"),
+      placeholder(tomo, "Merch 3"),
+    ],
+  },
+];
 
 // Every company on the site, in directory order. To add one:
 //   1. Export its logo from Figma as an SVG and save it as

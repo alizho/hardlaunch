@@ -29,7 +29,13 @@ const FLOAT_AFTER = 0.04;
 // Scroll parallax: the balloons cover this share of the scroll distance less
 // than the page does, so they hang back behind the content.
 const SCROLL_LAG = 0.3;
+// Phones fly the balloons slower still: this share of the desktop speeds.
+const PHONE_PACE = 0.6;
 const EXIT_MARGIN = 80; // design px past the top edge, so shadows and tilt clear it too
+// How far under the solid white of the clouds a balloon goes back to before it
+// rises again, in design px. Enough that the clouds' scroll parallax, which
+// moves them further than the balloons, never uncovers it.
+const RESPAWN_DEPTH = 150;
 
 // Points spaced evenly by distance around an ellipse, starting half a step past
 // its right edge so the top and bottom halves get the same number.
@@ -97,9 +103,10 @@ type Props = {
 
 export function BalloonField({ heroRef, logoRef }: Props) {
   const elements = useRef<(HTMLDivElement | null)[]>([]);
-  // The balloons only appear in the intro: they leave through the top of the
-  // screen and aren't part of the landing page after it.
-  const [gone, setGone] = useState(() => !isIntroPending());
+  // The balloons come with the intro: they let go of the logo, float up off the
+  // screen, and keep coming back up from under the clouds after it. Without the
+  // intro (reduced motion) there are none.
+  const [gone] = useState(() => !isIntroPending());
 
   useEffect(() => {
     if (gone) return;
@@ -159,9 +166,14 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     };
 
     measure();
+    // Where a balloon that has flown off the top goes back to: under the clouds.
+    // --clouds-solid is in rem (10 design px), so this never changes with the size.
+    const cloudsSolid = (parseFloat(getComputedStyle(hero).getPropertyValue("--clouds-solid")) || 52.9) * 10;
+    const spawnY = cloudsSolid + RESPAWN_DEPTH;
     const scale = balloonScale();
     const phone = scale < 1;
     world.orbitPadding = phone ? PHONE_ORBIT_PADDING : ORBIT_PADDING;
+    world.pace = phone ? PHONE_PACE : 1;
     const yScale = phone ? 0.6 : 1;
     balloons.forEach((def, i) => {
       const el = elements.current[i];
@@ -261,8 +273,11 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       root.classList.add("is-grabbing");
     };
     const onUp = () => {
-      if (!world.grabbed) return;
+      const body = world.grabbed;
+      if (!body) return;
       world.release();
+      // Let go after the intro, it carries on floating up with the rest.
+      if (escaping) world.escape(body, 0, 0);
       root.classList.remove("is-grabbing");
     };
 
@@ -289,11 +304,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       if (last) world.step((now - last) / 1000);
       last = now;
       world.render();
-      if (escaping && world.allEscaped(EXIT_MARGIN)) {
-        raf = 0;
-        setGone(true);
-        return;
-      }
+      if (escaping) world.recycle(EXIT_MARGIN, cloudsSolid, spawnY);
       raf = requestAnimationFrame(frame);
     };
     const start = () => {
