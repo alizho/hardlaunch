@@ -42,21 +42,17 @@
 :root {
   --blue: #00aeff;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --gloss:
-    inset -0.7463rem 0.7929rem 1.3106rem 0 rgba(255, 255, 255, 0.74),
-    inset 0 0.1866rem 0.1866rem 0 rgba(0, 0, 0, 0.25),
-    inset 0 -0.0989rem 0.7183rem 0 rgba(0, 0, 0, 0.25);
   /* How much larger than shown the filtered SVG art is drawn (see .site-logo img). */
   --oversample: 3;
   /* Hero layout, top to bottom: the logo (Logo.tsx places it), then the social
      buttons and tagline stacked under it, then the thumbnails. */
-  --content-top: 23.28rem; /* social buttons */
+  --content-top: 19.78rem; /* social buttons */
   /* One Figma px of the social icons. The old 49px buttons showed at 4rem. */
   --social-unit: calc(4rem / 49);
   --social-size: calc(var(--social-unit) * 32); /* tallest icon */
   --socials-gap: 2.4rem; /* buttons to tagline */
   --tagline-height: 6.25rem; /* three lines */
-  --grid-top: 38.5rem; /* thumbnails */
+  --grid-top: 37rem; /* thumbnails */
   /* The white clouds: clear at --clouds-top, solid white by --clouds-solid. */
   --clouds-top: 14rem;
   --clouds-solid: 52.9rem;
@@ -442,7 +438,7 @@ html.custom-cursor * {
   --balloon-scale: 1;
   position: relative;
   isolation: isolate;
-  height: 115.5rem;
+  height: 102rem;
   overflow: clip;
 }
 
@@ -874,23 +870,24 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   position: absolute;
   left: 50%;
   top: var(--grid-top);
-  width: 111.4rem;
-  margin-left: -55.7rem;
+  /* Large thumbnail + gap + side column, centred. */
+  --feature-gap: 4rem;
+  width: calc(75.7rem + var(--feature-gap) + 27.1rem);
+  margin-left: calc((75.7rem + var(--feature-gap) + 27.1rem) / -2);
   display: grid;
   grid-template-columns: 75.7rem 27.1rem;
-  column-gap: 8.4rem;
+  column-gap: var(--feature-gap);
   align-items: start;
 }
 
 .tags {
   display: flex;
   align-items: center;
-  gap: 1.4721rem;
+  gap: 1.2rem;
   height: 3.2rem;
 }
 
-.tag,
-.all-launches {
+.tag {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -900,28 +897,45 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.8rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.015rem;
 }
 
+/* Every pill's gloss: a white highlight, with its inner shadow in a darker,
+   richer shade of the pill's own fill (--pill) rather than gray. Browsers
+   without relative colors get the plain darker mix. */
 .tag,
-.all-launches {
-  padding: 0.6922rem 0.9888rem;
-  border-radius: 0.9888rem;
-  font-size: 1.8916rem;
-  letter-spacing: -0.01892rem;
+.launch-backers-label {
+  background: var(--pill);
 }
 
 .tag::after,
-.all-launches::after {
+.launch-backers-label::after {
+  --shade: color-mix(in oklch, var(--pill), black 30%);
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: var(--gloss);
+  box-shadow:
+    inset -0.7463rem 0.7929rem 1.3106rem 0 rgba(255, 255, 255, 0.74),
+    inset 0 0.1866rem 0.1866rem 0 var(--shade),
+    inset 0 -0.0989rem 0.7183rem 0 var(--shade);
   pointer-events: none;
 }
 
+@supports (color: oklch(from red l c h)) {
+  .tag::after,
+  .launch-backers-label::after {
+    /* 10% darker and 80% more saturated. A white or gray pill has no
+       saturation to add, so its shade stays gray. */
+    --shade: oklch(from var(--pill) calc(l * 0.9) calc(c * 1.8) h);
+  }
+}
+
 .thumb-hit {
-  margin-top: 1.1rem;
+  margin-top: 0.5rem; /* pills to frame */
 }
 
 .main-frame,
@@ -1038,8 +1052,8 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 .main-caption {
   margin-top: 1.1rem;
   height: 2.1rem;
-  font-size: 2.0835rem;
-  letter-spacing: -0.02083rem;
+  font-size: 1.7rem;
+  letter-spacing: -0.017rem;
   line-height: 1;
   text-transform: capitalize;
   color: var(--blue);
@@ -1098,32 +1112,47 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 .side-caption {
   margin-top: 0.8rem;
   height: 1.7rem;
-  font-size: 1.6rem;
-  letter-spacing: -0.016rem;
+  font-size: 1.35rem;
+  letter-spacing: -0.0135rem;
   line-height: 1;
   text-transform: capitalize;
   color: var(--blue);
 }
 
-.all-launches-hit {
-  position: absolute;
-  right: -0.2rem;
-  top: 52.8rem;
-  width: 18.2rem;
-  height: 3.4rem;
+/* "grid" layout (THUMBNAIL_LAYOUT in data/content.ts): six equal thumbnails,
+   2 rows by 3 columns. */
+.hero-grid:is([data-layout="grid"], [data-layout="grid-2x2"]) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.all-launches {
-  width: 100%;
-  height: 100%;
-  background: #00adff;
-  color: #fff;
-  text-decoration: none;
-  transition: transform 160ms var(--ease-out);
+/* Narrower than the feature layout. Desktop only: phones use the full width
+   (see the max-width: 899px block). The 2x2 grid is narrower again, so its
+   larger thumbnails still fit the hero. */
+@media (min-width: 900px) {
+  .hero-grid:is([data-layout="grid"], [data-layout="grid-2x2"]) {
+    --thumb-grid-width: 94rem;
+    width: var(--thumb-grid-width);
+    margin-left: calc(var(--thumb-grid-width) / -2);
+  }
+
+  .hero-grid[data-layout="grid-2x2"] {
+    --thumb-grid-width: 72rem;
+  }
 }
 
-.all-launches:active {
-  transform: scale(0.97);
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns, 3), minmax(0, 1fr));
+  column-gap: 2.8rem;
+  row-gap: 2.2rem;
+}
+
+.thumb-grid[data-columns="2"] {
+  --grid-columns: 2;
+}
+
+.grid-frame {
+  aspect-ratio: 3 / 2;
 }
 
 .balloons {
@@ -1174,7 +1203,7 @@ html.off-white .hero-white {
 }
 
 /* Page-load intro: see lib/intro.ts for the timeline. */
-html[data-intro="pending"] :is(.site-logo a, .hero-white, .tagline, .social, .main-thumb, .side-thumb, .all-launches-hit, .sidebar, .balloon img) {
+html[data-intro="pending"] :is(.site-logo a, .hero-white, .tagline, .social, .main-thumb, .side-thumb, .sidebar, .balloon img) {
   opacity: 0;
 }
 
@@ -1205,7 +1234,7 @@ html.intro-lock body {
   /* Tucked 2px under the hero's solid white, so no blue hairline shows between. */
   margin-top: -2px;
   background: #fff;
-  padding-top: 16rem;
+  padding-top: 10rem;
   /* The footer's clouds start solid white, so they carry on the space below. */
   padding-bottom: 6rem;
 }
@@ -1271,31 +1300,19 @@ html.intro-lock body {
   overflow: visible;
 }
 
-/* Zero-length dashes with round ends draw as circles. Launches.tsx (fitDots)
-   nudges the spacing so a whole number of them fits around the outline. */
+/* The dots are drawn by Launches.tsx (draw), which reads their size, spacing,
+   corner rounding and march speed from this rect. The rect itself isn't shown. */
 .launch-outline rect {
-  x: calc(var(--dot) / 2);
-  y: calc(var(--dot) / 2);
-  width: calc(100% - var(--dot));
-  height: calc(100% - var(--dot));
-  rx: var(--radius);
-  fill: none;
-  stroke: var(--blue);
+  display: none;
   stroke-width: var(--dot);
-  stroke-linecap: round;
   stroke-dasharray: 0 var(--dot-gap);
-  animation: launch-outline-march var(--dot-step) linear infinite paused;
+  rx: var(--radius);
+  animation-duration: var(--dot-step); /* time for each dot to reach the next one's place */
 }
 
-.launch-outline[data-active] rect {
-  animation-play-state: running;
-}
-
-/* The rectangle is drawn clockwise, so sliding the dots forward circles them clockwise. */
-@keyframes launch-outline-march {
-  to {
-    stroke-dashoffset: calc(var(--dot-gap) * -1);
-  }
+/* The ring is drawn clockwise, and the dots march clockwise while it's shown. */
+.launch-outline path {
+  fill: var(--blue);
 }
 
 /* The vertical padding fills the gaps between rows, so the click area is continuous. */
@@ -1473,22 +1490,84 @@ html.intro-lock body {
   overflow: hidden;
 }
 
+/* The blurb, then narrower columns to its right: who backed the company, and
+   its launch post with its website under it. */
 .launch-about {
+  display: grid;
+  grid-template-columns: minmax(0, 40rem) repeat(2, max-content);
+  column-gap: 4.4rem;
+  align-items: start;
   padding-left: 9.6648rem;
-  max-width: 60rem;
   font-family: "Allo", system-ui, sans-serif;
-  font-size: 1.7rem;
-  letter-spacing: -0.017rem;
-  line-height: 1.15;
+  font-size: 1.45rem;
+  letter-spacing: -0.0145rem;
+  line-height: 1.2;
   color: var(--blue);
 }
 
-.launch-backers {
-  margin-top: 1rem;
+.launch-blurb {
+  margin: 0;
 }
 
+.launch-backers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+/* A small pale blue pill, shaped like the year tag on the thumbnails (CyclingMedia.tsx). */
 .launch-backers-label {
-  opacity: 0.55;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.8rem;
+  overflow: clip;
+  --pill: #dff4ff;
+  color: var(--blue);
+  font-family: "Repro Mono", ui-monospace, monospace;
+  font-size: 1.3rem;
+  letter-spacing: -0.013rem;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Launch, then Website to its right. */
+.launch-links {
+  display: flex;
+  gap: 4.4rem;
+}
+
+.launch-website {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.launch-website:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+
+.launch-website-arrow {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.launch-backers-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .launch-tile img,
@@ -1497,6 +1576,62 @@ html.intro-lock body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.launch-tile[data-zoomable] {
+  cursor: zoom-in;
+}
+
+/* Fully open, the strip eases to a new height (an image clicked open or
+   closed). While opening or closing, Launches.tsx sets it every frame instead. */
+.launch-strip[data-settled] {
+  transition: height 420ms var(--ease-out);
+}
+
+/* A clicked image takes the strip's place, across its full width (Zoom in
+   Launches.tsx). The strip stays where it was underneath, ready to come back. */
+.launch-tiles,
+.launch-edge {
+  transition: opacity 200ms ease;
+}
+
+.launch-tiles-wrap[data-zoomed] :is(.launch-tiles, .launch-edge) {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s 160ms;
+}
+
+.launch-zoom {
+  margin: 0;
+  padding: 1.2rem 9.6648rem 2.4rem;
+  cursor: zoom-out;
+  animation: zoom-in 420ms var(--ease-out);
+}
+
+.launch-zoom-media {
+  display: block;
+  width: 100%;
+  max-height: 80vh;
+  object-fit: contain;
+  border-radius: 1.9rem;
+}
+
+.launch-zoom-caption {
+  margin-top: 1.1rem;
+  font-size: 1.7rem;
+  letter-spacing: -0.017rem;
+  line-height: 1;
+  color: var(--blue);
+}
+
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1513,6 +1648,16 @@ html.intro-lock body {
     animation: none;
   }
 
+  .launch-zoom {
+    animation: none;
+  }
+
+  .launch-strip[data-settled],
+  .launch-tiles,
+  .launch-edge {
+    transition: none;
+  }
+
   .progress-segment[data-state="active"] .progress-fill {
     animation: none;
     transform: none;
@@ -1525,10 +1670,6 @@ html.intro-lock body {
   .launch-row:not([data-shown]) {
     transform: none;
     filter: none;
-  }
-
-  .launch-outline rect {
-    animation: none;
   }
 }
 
@@ -1672,7 +1813,7 @@ html.intro-lock body {
   }
 
   :root {
-    --content-top: 22.2rem;
+    --content-top: 20.2rem;
     --social-unit: calc(3.6rem / 49);
     --socials-gap: 2rem;
     --tagline-height: 5.52rem; /* three lines */
@@ -1709,9 +1850,8 @@ html.intro-lock body {
     row-gap: 3.2rem;
   }
 
-  .tag,
-  .all-launches {
-    font-size: 1.4rem;
+  .tag {
+    font-size: 1.2rem;
   }
 
   .main-frame {
@@ -1728,12 +1868,18 @@ html.intro-lock body {
   }
 
   .main-caption {
-    font-size: 1.6rem;
+    font-size: 1.4rem;
   }
 
   .side-column {
     flex-direction: row;
     gap: 1.2rem;
+  }
+
+  .thumb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.2rem;
+    row-gap: 1.6rem;
   }
 
   .side-thumb {
@@ -1751,21 +1897,7 @@ html.intro-lock body {
   }
 
   .side-caption {
-    font-size: 1.4rem;
-  }
-
-  .all-launches-hit {
-    position: static;
-    display: flex;
-    width: auto;
-    height: auto;
-    justify-self: end;
-  }
-
-  .all-launches {
-    width: auto;
-    height: auto;
-    padding: 0.8rem 1.2rem;
+    font-size: 1.2rem;
   }
 
   .sidebar {
@@ -1862,8 +1994,22 @@ html.intro-lock body {
     max-width: 18rem;
   }
 
-  .launch-about {
-    padding-left: 5.8rem;
+  .launch-zoom {
+    padding-inline: 5.8rem;
+  }
+
+  .launch-zoom-caption {
     font-size: 1.4rem;
+  }
+
+  .launch-about {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.6rem;
+    padding-left: 5.8rem;
+    font-size: 1.25rem;
+  }
+
+  .launch-backers-label {
+    font-size: 1.1rem;
   }
 }

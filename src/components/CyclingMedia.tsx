@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { mainThumbnail, sideThumbnails, type Slide, type TagColors, type Thumbnail } from "../data/content";
+import { gridThumbnails, mainThumbnail, sideThumbnails, type Slide, type TagColors, type Thumbnail } from "../data/content";
+import { useIntroRevealed } from "../lib/intro";
 import { useFollow } from "../lib/useFollow";
 
 const YEAR_COLORS: TagColors = { bg: "#82d7ff", fg: "#0089c8" };
+
+// A tag's colors. --pill is its fill, which its inner shadow is a darker shade of.
+const pillStyle = ({ bg, fg }: TagColors) => ({ "--pill": bg, color: fg }) as CSSProperties;
 
 const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -45,7 +49,7 @@ function SlideMedia({ slide, active }: { slide: Slide; active: boolean }) {
   }, [active]);
 
   if (slide.kind === "image") {
-    return <img className="slide-media" src={slide.src} alt={slide.caption} style={slide.imgStyle} />;
+    return <img className="slide-media" src={slide.src} alt={slide.caption} />;
   }
   if (slide.kind === "video") {
     return (
@@ -108,7 +112,7 @@ function TagButton({ item, onSwap }: { item: Thumbnail; onSwap: () => void }) {
       <button
         type="button"
         className="tag tag-button"
-        style={{ background: item.tag.bg, color: item.tag.fg }}
+        style={pillStyle(item.tag)}
         aria-label={`Move ${item.name} to the large thumbnail`}
         onClick={onSwap}
         ref={targetRef}
@@ -128,7 +132,7 @@ function Caption({ text, className }: { text: string; className: string }) {
 }
 
 function Tags({ item, onSwap }: { item: Thumbnail; onSwap?: () => void }) {
-  const style = { background: item.tag.bg, color: item.tag.fg };
+  const style = pillStyle(item.tag);
   return (
     <div className="tags">
       {onSwap ? (
@@ -136,7 +140,7 @@ function Tags({ item, onSwap }: { item: Thumbnail; onSwap?: () => void }) {
       ) : (
         <span className="tag" style={style}>{item.name}</span>
       )}
-      <span className="tag" style={{ background: YEAR_COLORS.bg, color: YEAR_COLORS.fg }}>{item.year}</span>
+      <span className="tag" style={pillStyle(YEAR_COLORS)}>{item.year}</span>
     </div>
   );
 }
@@ -194,6 +198,38 @@ function SideSlot({ item, index, autoplay, onIndex, slotRef, onSwap }: SlotProps
   );
 }
 
+// One of the six equal thumbnails in the "grid" layout: no swapping, each
+// cycles through its own slides.
+function GridSlot({ item, autoplay }: { item: Thumbnail; autoplay: boolean }) {
+  const [index, setIndex] = useState(0);
+  useAutoAdvance(item, index, autoplay, setIndex);
+
+  return (
+    <div className="side-thumb grid-thumb">
+      <Tags item={item} />
+      <ParallaxFrame maxRem={0.5} className="side-frame grid-frame" style={{ borderColor: item.border }}>
+        <div className="side-slides">
+          <Slides item={item} index={index} />
+        </div>
+      </ParallaxFrame>
+      <Caption text={item.slides[index].caption} className="side-caption" />
+    </div>
+  );
+}
+
+// columns 3 shows all six (2 rows x 3); columns 2 shows the first four (2 x 2).
+export function GridThumbnails({ columns = 3 }: { columns?: 2 | 3 }) {
+  const revealed = useIntroRevealed();
+  const reduced = useReducedMotion();
+  return (
+    <div className="thumb-grid" data-columns={columns}>
+      {gridThumbnails.slice(0, columns * 2).map((item) => (
+        <GridSlot key={item.name} item={item} autoplay={revealed && !reduced} />
+      ))}
+    </div>
+  );
+}
+
 const POP_OUT: Keyframe[] = [
   { opacity: 1, transform: "scale(1)" },
   { opacity: 0, transform: "scale(0.95)" },
@@ -211,7 +247,8 @@ const imagesReady = (el: HTMLElement) =>
 
 // One owner for which project sits in which slot and which slide each project
 // is on, so a swap exchanges everything in a single state update.
-export function HeroThumbnails({ revealed }: { revealed: boolean }) {
+export function HeroThumbnails() {
+  const revealed = useIntroRevealed();
   const [order, setOrder] = useState<Thumbnail[]>(() => [mainThumbnail, ...sideThumbnails]);
   const [slideOf, setSlideOf] = useState<Record<string, number>>({});
   const [swapping, setSwapping] = useState(false);

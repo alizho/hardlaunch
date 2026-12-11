@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { shineLogo } from "./shine";
 
 // The page-load intro. Every beat is in ms from the moment the logo and balloons
@@ -12,10 +13,10 @@ export const INTRO = {
   balloonStart: "scattered" as "ring" | "scattered",
   balloonPop: 200,
   balloonStagger: 55,
-  // 2. The logo settles above the tagline while the balloons rise to the top.
+  // 2. The logo settles above the tagline while the balloons fly up off the screen.
   lift: 1250,
   liftDuration: 1600,
-  balloonFloat: 3200, // how long the balloons take to reach the top
+  balloonExitStagger: 18, // between balloons, in a random order; the feel of the flight is in lib/balloons.ts
   // The white gradient rises from below, a little ahead of the logo.
   white: 1600,
   whiteDuration: 1500,
@@ -26,7 +27,7 @@ export const INTRO = {
   socialsDuration: 760,
   socialsBounceSwings: 2, // fewer, slower swings than the other pops
   // 4. Light crosses the logo as it lands.
-  shine: 2850,
+  shine: 2650,
   // 5. Thumbnails and menu, just after the tagline, running down the page together.
   content: 2550,
   contentStagger: 110,
@@ -98,6 +99,25 @@ function unlockScroll() {
 
 export const isIntroPending = () => root.dataset.intro === "pending";
 
+// Whether the intro has reached the point where the page comes alive (the
+// thumbnails start cycling). Kept here rather than in React state at the top of
+// the app, so the reveal only re-renders what reads it: re-rendering the whole
+// page at that moment dropped frames while the balloons were rising.
+// It has, once data-intro is gone (or was never set, for reduced motion).
+const revealListeners = new Set<() => void>();
+const isRevealed = () => root.dataset.intro === undefined;
+const reveal = () => revealListeners.forEach((listener) => listener());
+
+export function useIntroRevealed() {
+  return useSyncExternalStore(
+    (listener) => {
+      revealListeners.add(listener);
+      return () => revealListeners.delete(listener);
+    },
+    isRevealed,
+  );
+}
+
 let assets: Promise<unknown> | undefined;
 
 export function introAssetsReady() {
@@ -119,9 +139,14 @@ export function introAssetsReady() {
 // halfway along the curve so the bounce's dips below 1 never make it flicker.
 // It also starts blurred and sharpens as it fades in. Pass `blur: false` for an
 // element that has a CSS filter of its own, which the blur would replace.
+//
+// Each element gets a layer of its own for as long as it pops (from the start of
+// its delay). Without one, the blur on a large element such as the main
+// thumbnail is repainted every frame, which halved the frame rate while the
+// balloons were rising.
 export function pop(el: Element, delay: number, from: number, duration = 640, easing = BOUNCE_EASING, blur = true) {
   const filter = (amount: string) => (blur ? { filter: `blur(${amount})` } : {});
-  return el.animate(
+  const animation = el.animate(
     [
       { opacity: 0, scale: from, ...filter(FADE_BLUR) },
       { opacity: 1, scale: (from + 1) / 2, offset: 0.5, ...filter("0") },
@@ -129,6 +154,12 @@ export function pop(el: Element, delay: number, from: number, duration = 640, ea
     ],
     { delay, duration, easing, fill: "backwards" },
   );
+  if (el instanceof HTMLElement) {
+    el.style.willChange = blur ? "opacity, scale, filter" : "opacity, scale";
+    const release = () => el.style.removeProperty("will-change");
+    animation.finished.then(release, release);
+  }
+  return animation;
 }
 
 // The pop the hero's social buttons come in with, for anything else that
@@ -138,7 +169,7 @@ export const popButton = (el: Element, delay: number) =>
 
 // Plays everything except the balloons, which BalloonField drives because their
 // positions belong to the physics world. Returns a cleanup function.
-export function playIntro(onReveal: () => void = () => {}) {
+export function playIntro() {
   let cancelled = false;
   let revealTimer = 0;
   let unlockTimer = 0;
@@ -196,7 +227,7 @@ export function playIntro(onReveal: () => void = () => {}) {
     running.push(...shineLogo(INTRO.shine));
 
     // Thumbnails and menu share the same steps, so they run down the page together.
-    find(".main-thumb, .side-thumb, .all-launches-hit").forEach((el, step) =>
+    find(".main-thumb, .side-thumb").forEach((el, step) =>
       running.push(pop(el, contentAt(step), step === 0 ? 0.94 : 0.88)),
     );
     find(".nav-icons").forEach((el, step) => running.push(pop(el, contentAt(step), 0.6, 580)));
@@ -212,7 +243,7 @@ export function playIntro(onReveal: () => void = () => {}) {
     root.dataset.intro = "playing";
     revealTimer = window.setTimeout(() => {
       delete root.dataset.intro;
-      onReveal();
+      reveal();
     }, INTRO.tagline);
     unlockTimer = window.setTimeout(unlockScroll, SETTLED);
   });

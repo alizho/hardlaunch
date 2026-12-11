@@ -13,9 +13,13 @@ const RAYS = 0.6;
 // With `markSrc` (the footer's HL), the mark is drawn into the clouds as a cloud
 // of its own: rasterized this wide, blurred by this much, with this much clear
 // room around it for the blur and the wisps to spread into (all in texture px).
+// The look matches the HL cloud that ends the launch reel (hl-brand's
+// lib/reel.ts), scaled to this texture's width.
 const MARK_WIDTH = 384;
-const MARK_BLUR = 8;
-const MARK_PAD = 36;
+const MARK_BLUR = 9;
+const MARK_PAD = 48;
+// How far the wisps stream off the mark to the left, as a share of its box's width.
+const MARK_TRAIL = 0.22;
 
 const VERTEX = `
 attribute vec2 aPosition;
@@ -34,6 +38,7 @@ uniform float uRays;
 uniform sampler2D uMarkTex;
 uniform vec4 uMark; // the mark texture's box: left, top, width, height, as fractions of the canvas
 uniform float uMarkOn;
+const float MARK_TRAIL = ${MARK_TRAIL.toFixed(3)};
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uTop;
@@ -176,17 +181,43 @@ void main() {
   // the sky around its edge.
   if (uMarkOn > 0.0) {
     vec2 uv = (vec2(gl_FragCoord.x / uSize.x, down) - uMark.xy) / uMark.zw;
-    if (uv.x > -0.02 && uv.x < 1.02 && uv.y > -0.04 && uv.y < 1.04) {
+    if (uv.x > -0.02 - MARK_TRAIL && uv.x < 1.02 && uv.y > -0.04 && uv.y < 1.04) {
       // Square units across the mark, so the noise isn't stretched.
       float aspect = (uMark.z * uSize.x) / (uMark.w * uSize.y);
       vec2 m = uv * vec2(aspect, 1.0);
-      vec2 wq = m * 2.6 + vec2(t * 0.5, -t * 0.25);
+      // The edge churns a little faster than the sky drifts, so it visibly lives.
+      float te = uTime * 0.16;
+      vec2 wq = m * 2.6 + vec2(te * 0.5, -te * 0.3);
       vec2 warp = vec2(noise(wq), noise(wq + vec2(5.2, 1.3))) - 0.5;
       vec2 bob = vec2(0.004 * sin(t * 0.9), 0.012 * sin(t * 1.3 + 0.8));
-      vec4 tex = texture2D(uMarkTex, uv + warp * vec2(0.035 / aspect, 0.015) + bob);
-      float edge = noise(m * 7.0 + vec2(-t * 1.1, t * 0.4)) - 0.5;
-      float shape = smoothstep(0.08, 0.9, tex.a + edge * 0.1) * 0.93;
-      color = vec4(tex.rgb * shape, shape) + color * (1.0 - shape);
+      vec2 at = uv + warp * vec2(0.045 / aspect, 0.02) + bob;
+      float tex = texture2D(uMarkTex, at).a;
+
+      // Noise eats into the edge so the outline goes billowy, while the
+      // letters' cores stay solid enough to read.
+      float edge = fbm(m * 5.0 + vec2(-te * 1.1, te * 0.5)) - 0.5;
+      float rim = 1.0 - smoothstep(0.55, 0.95, tex);
+      float near = smoothstep(0.0, 0.2, tex);
+      float body = tex + edge * 0.65 * (0.25 + rim) * near;
+
+      // Faint wisps streaming off it downwind, to the left.
+      float wisp = 0.0;
+      for (int i = 1; i <= 6; i++) {
+        float k = float(i) / 6.0;
+        vec2 off = vec2(k * MARK_TRAIL, 0.01 * k * sin(t * 0.7 + k * 3.0));
+        float a = texture2D(uMarkTex, at + off).a;
+        float n = fbm(vec2(m.x * 0.5 + t * 0.8, m.y * 1.5 + k * 4.0));
+        wisp = max(wisp, a * smoothstep(0.3 + 0.2 * k, 0.75, n) * (1.0 - k * 0.6));
+      }
+      body = max(body, wisp * 0.1);
+
+      float fence = smoothstep(-0.02 - MARK_TRAIL, 0.06 - MARK_TRAIL, uv.x)
+        * (1.0 - smoothstep(0.94, 1.02, uv.x))
+        * smoothstep(-0.04, 0.04, uv.y)
+        * (1.0 - smoothstep(0.96, 1.04, uv.y));
+      // Just short of solid, so the riso screen prints faint dots over it too.
+      float shape = smoothstep(0.02, 0.95, body) * 0.93 * fence;
+      color = vec4(vec3(shape), shape) + color * (1.0 - shape);
     }
   }
 #endif

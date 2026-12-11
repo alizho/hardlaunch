@@ -12,8 +12,8 @@ export const BALLOON_DEFAULT: "orbit" | "float" = "float";
 // Scrolling shrinks the logo from above the tagline into the top of the screen,
 // beside the side menu. All lengths are in rem (1rem = 10 design px). `end`
 // matches the side menu's margin.
-const DESKTOP = { start: 9.629, end: 2.4, scale: 0.46, distance: 30 };
-const PHONE = { start: 11.5, end: 1.2, scale: 0.56, distance: 16 };
+const DESKTOP = { start: 6.129, end: 2.4, scale: 0.46, distance: 30 };
+const PHONE = { start: 9.5, end: 1.2, scale: 0.56, distance: 16 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 

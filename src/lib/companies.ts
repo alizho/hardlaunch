@@ -28,7 +28,17 @@ export type BalloonDef = {
   scatterPhone: Point;
 };
 
-export type Media = { kind: "image" | "video"; src: string; alt: string };
+export type Media = { kind: "image" | "video"; src: string; alt: string; caption: string };
+
+// "../assets/media/acme/02-launch-film.mp4" -> "Launch film"
+const captionFromPath = (path: string) => {
+  const words = (path.split("/").pop() ?? "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/^\d+[\s._-]*/, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link"> & {
   logo: string;
@@ -39,6 +49,7 @@ export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link"> & 
   founder: string;
   blurb: string;
   backers: string[];
+  website?: string;
 };
 
 // Stand-in copy for directory rows whose company hasn't filled these in yet.
@@ -46,7 +57,9 @@ const PLACEHOLDER = {
   type: "Consumer",
   founder: "Zain Javaid",
   blurb: (name: string) =>
-    `${name} helps companies create task-specific models that beat foundation models at a fraction of the cost.`,
+    `${name} helps companies create task-specific models that beat foundation models at a fraction of the cost. ` +
+    `Teams bring their own data, and ${name} handles the training, evaluation and deployment, so a model that fits ` +
+    `the job is running in production within weeks instead of months.`,
   backers: ["a16z", "Audacious", "Abstract"],
 };
 
@@ -66,11 +79,23 @@ function companyMedia(company: Company): Media[] {
   const found = Object.keys(mediaFiles)
     .filter((path) => path.startsWith(prefix))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map((path): Media => ({ kind: VIDEO.test(path) ? "video" : "image", src: mediaFiles[path], alt: "" }));
+    .map((path): Media => {
+      const caption = captionFromPath(path);
+      return { kind: VIDEO.test(path) ? "video" : "image", src: mediaFiles[path], alt: caption, caption };
+    });
   if (found.length) return found;
   // Nothing in the folder: fall back to `tiles` in content.ts.
   return (company.tiles ?? []).flatMap((tile) =>
-    tile.src ? [{ kind: VIDEO.test(tile.src) ? ("video" as const) : ("image" as const), src: tile.src, alt: tile.alt ?? "" }] : [],
+    tile.src
+      ? [
+          {
+            kind: VIDEO.test(tile.src) ? ("video" as const) : ("image" as const),
+            src: tile.src,
+            alt: tile.alt ?? "",
+            caption: tile.caption ?? tile.alt ?? "",
+          },
+        ]
+      : [],
   );
 }
 
@@ -195,6 +220,7 @@ function toLaunch(company: Company): Launch {
     founder: company.founder ?? PLACEHOLDER.founder,
     blurb: company.blurb ?? PLACEHOLDER.blurb(name),
     backers: company.backers ?? PLACEHOLDER.backers,
+    website: company.website,
   };
 }
 

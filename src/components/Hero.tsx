@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { useFollow } from "../lib/useFollow";
 import { BalloonField } from "./BalloonField";
 import { Clouds } from "./Clouds";
-import { HeroThumbnails } from "./CyclingMedia";
+import { THUMBNAIL_LAYOUT } from "../data/content";
+import { GridThumbnails, HeroThumbnails } from "./CyclingMedia";
 import { Socials } from "./Socials";
 import { Tagline } from "./Tagline";
 
@@ -10,18 +10,7 @@ import { Tagline } from "./Tagline";
 // does, so the blue lingers while the content moves past it.
 const BACKGROUND_LAG = 0.4;
 
-function AllLaunchesButton() {
-  const { hitRef, targetRef } = useFollow<HTMLDivElement, HTMLAnchorElement>(0.4);
-  return (
-    <div className="all-launches-hit" ref={hitRef}>
-      <a className="all-launches" href="#launches" ref={targetRef}>
-        all launches
-      </a>
-    </div>
-  );
-}
-
-export function Hero({ logoRef, revealed }: { logoRef: RefObject<HTMLElement | null>; revealed: boolean }) {
+export function Hero({ logoRef }: { logoRef: RefObject<HTMLElement | null> }) {
   const heroRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
@@ -60,9 +49,12 @@ export function Hero({ logoRef, revealed }: { logoRef: RefObject<HTMLElement | n
         <Socials />
         <Tagline />
       </div>
-      <div className="hero-grid">
-        <HeroThumbnails revealed={revealed} />
-        <AllLaunchesButton />
+      <div className="hero-grid" data-layout={THUMBNAIL_LAYOUT}>
+        {THUMBNAIL_LAYOUT === "feature" ? (
+          <HeroThumbnails />
+        ) : (
+          <GridThumbnails columns={THUMBNAIL_LAYOUT === "grid-2x2" ? 2 : 3} />
+        )}
       </div>
       <BalloonField heroRef={heroRef} logoRef={logoRef} />
     </section>

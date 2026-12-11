@@ -1,9 +1,35 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { tileWidths } from "../data/content";
-import { launches, type Launch } from "../lib/companies";
+import { launches, type Launch, type Media } from "../lib/companies";
 import { playRowHover, playRowHoverOff } from "../lib/sfx";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "https://www.acme.com/en-US" -> "acme.com"
+const siteLabel = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+
+// Where a launch was posted: "https://x.com/..." -> "View on X"
+const postLabel = (url: string) => {
+  const host = siteLabel(url);
+  if (host === "x.com" || host === "twitter.com") return "View on X";
+  if (host === "linkedin.com" || host === "lnkd.in") return "View on LinkedIn";
+  return host;
+};
+
+// A pill, then a link out with an arrow, in the open row's side columns.
+function LinkColumn({ label, href, children }: { label: string; href: string; children: string }) {
+  return (
+    <div className="launch-backers">
+      <span className="launch-backers-label">{label}</span>
+      <a className="launch-website" href={href} target="_blank" rel="noreferrer">
+        {children}
+        <svg className="launch-website-arrow" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2.5 7.5 7.5 2.5M3.5 2.5h4v4" />
+        </svg>
+      </a>
+    </div>
+  );
+}
 
 // "2026-11" -> "Nov 2026"
 const monthLabel = (date: string) => {
@@ -47,17 +73,25 @@ const EDGE_PULL = {
 };
 const COPIES = 3; // the tiles are drawn this many times over so the strip can loop
 
+// How fast dots grow in or shrink away as the outline grows and shrinks;
+// higher keeps up more closely.
+const DOT_RATE = 16;
+
 type Edge = { at: number; speed: number; goal: number };
 
 // Drags a strip of images sideways with the mouse. Touch and trackpads scroll it natively.
 function dragToScroll(e: PointerEvent<HTMLDivElement>) {
   if (e.pointerType !== "mouse" || e.button !== 0) return;
   const el = e.currentTarget;
+  const startX = e.clientX;
   let lastX = e.clientX;
+  delete el.dataset.dragged;
   // Moves by the change since the last event, so the loop can wrap mid-drag.
   const move = (ev: globalThis.PointerEvent) => {
     el.scrollLeft -= ev.clientX - lastX;
     lastX = ev.clientX;
+    // Past a few px it's a drag, and the click it ends with doesn't open an image.
+    if (Math.abs(ev.clientX - startX) > 4) el.dataset.dragged = "";
   };
   const up = () => {
     window.removeEventListener("pointermove", move);
@@ -177,6 +211,11 @@ function useCarousel(open: boolean) {
         pos += AUTOSCROLL.speed * dt;
         if (pos > loop.current * 1.5) pos -= loop.current;
         el.scrollLeft = pos;
+        // Restyled now, in the same frame as the move. The scroll event that
+        // would do it fires a frame later, so the frame between would draw the
+        // edges with the last position's blur: when the loop wraps, a sharp
+        // image flashes in the blurred edge for a frame.
+        pull();
       }
       written = el.scrollLeft;
       frame = requestAnimationFrame(tick);
@@ -192,6 +231,41 @@ function useCarousel(open: boolean) {
   return { tiles, onScroll };
 }
 
+// A clicked image, opened across the strip's full width with its caption under
+// it. Any click, or Escape, closes it again.
+function Zoom({ item, onClose }: { item: Media; onClose: () => void }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    const onClick = () => close.current();
+    // Listens from the next task on, so the click that opened it doesn't close it.
+    const timer = window.setTimeout(() => document.addEventListener("click", onClick), 0);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  return (
+    <figure className="launch-zoom">
+      {item.kind === "image" ? (
+        <img className="launch-zoom-media" src={item.src} alt={item.alt} draggable={false} />
+      ) : (
+        <video className="launch-zoom-media" src={item.src} muted loop playsInline autoPlay aria-label={item.alt} />
+      )}
+      {item.caption && (
+        <figcaption className="launch-zoom-caption">
+          <span key={item.src} className="caption-text">{item.caption}</span>
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
 // Each row opens to a strip of images from the launch, with a short write-up under it.
 function Row({
   launch,
@@ -204,7 +278,12 @@ function Row({
   onToggle: (id: string) => void;
   onEnter: (e: PointerEvent<HTMLLIElement>) => void;
 }) {
-  const carousel = useCarousel(open);
+  // The image clicked open, if any; closing the row closes it too.
+  const [zoomed, setZoomed] = useState<Media | null>(null);
+  const carousel = useCarousel(open && !zoomed);
+  useEffect(() => {
+    if (!open) setZoomed(null);
+  }, [open]);
   // At least as many tiles as tileWidths, so the loop is always wider than the
   // screen. A company with fewer files repeats them; one with none shows gray.
   const count = Math.max(launch.media.length, tileWidths.length);
@@ -237,7 +316,7 @@ function Row({
       </button>
       <div className="launch-strip">
         <div className="launch-strip-clip">
-          <div className="launch-tiles-wrap">
+          <div className="launch-tiles-wrap" data-zoomed={zoomed ? "true" : undefined}>
             <div className="launch-tiles" ref={carousel.tiles} onPointerDown={dragToScroll} onScroll={carousel.onScroll}>
               {Array.from({ length: COPIES }, (_, copy) =>
                 Array.from({ length: count }, (_, i) => {
@@ -247,8 +326,13 @@ function Row({
                     <div
                       key={`${copy}-${i}`}
                       className="launch-tile"
+                      data-zoomable={item ? "true" : undefined}
                       style={{ width: `${(width * TILE_SCALE) / 10}rem` }}
                       aria-hidden={copy !== 1 || undefined}
+                      onClick={() => {
+                        if (!item || carousel.tiles.current?.dataset.dragged !== undefined) return;
+                        setZoomed(item);
+                      }}
                     >
                       {item?.kind === "image" && <img src={item.src} alt={item.alt} draggable={false} />}
                       {item?.kind === "video" && (
@@ -261,13 +345,33 @@ function Row({
             </div>
             <span className="launch-edge" data-side="left" aria-hidden="true" />
             <span className="launch-edge" data-side="right" aria-hidden="true" />
+            {zoomed && <Zoom key={zoomed.src} item={zoomed} onClose={() => setZoomed(null)} />}
           </div>
           <div className="launch-about">
             <p className="launch-blurb">{launch.blurb}</p>
             {launch.backers.length > 0 && (
-              <p className="launch-backers">
-                <span className="launch-backers-label">Backed by</span> {launch.backers.join(", ")}
-              </p>
+              <div className="launch-backers">
+                <span className="launch-backers-label">Backed by</span>
+                <ul className="launch-backers-list">
+                  {launch.backers.map((backer) => (
+                    <li key={backer}>{backer}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(launch.link || launch.website) && (
+              <div className="launch-links">
+                {launch.link && (
+                  <LinkColumn label="Launch" href={launch.link}>
+                    {postLabel(launch.link)}
+                  </LinkColumn>
+                )}
+                {launch.website && (
+                  <LinkColumn label="Website" href={launch.website}>
+                    {siteLabel(launch.website)}
+                  </LinkColumn>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -296,14 +400,54 @@ export function Launches() {
       strips.forEach((strip, i) => {
         const full = strip.firstElementChild instanceof HTMLElement ? strip.firstElementChild.offsetHeight : 0;
         strip.style.height = `${(current[i] * full).toFixed(2)}px`;
+        // Fully open: CSS eases any later change in height, like an image
+        // clicked open or closed (see the ResizeObserver below).
+        strip.toggleAttribute("data-settled", current[i] === 1);
       });
       followHovered();
+    };
+    // An open row's content changes height when an image is clicked open or closed.
+    const resize = new ResizeObserver(() => {
+      if (current.every((height, i) => height === targets[i])) write();
+    });
+    strips.forEach((strip) => strip.firstElementChild && resize.observe(strip.firstElementChild));
+    // The hover outline follows along while CSS eases that height.
+    let following = 0;
+    const follow = () => {
+      followHovered();
+      following = requestAnimationFrame(follow);
+    };
+    const onRun = (e: TransitionEvent) => {
+      if (e.target !== e.currentTarget || e.propertyName !== "height") return;
+      cancelAnimationFrame(following);
+      following = requestAnimationFrame(follow);
+    };
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target !== e.currentTarget || e.propertyName !== "height") return;
+      cancelAnimationFrame(following);
+      followHovered();
+    };
+    strips.forEach((strip) => {
+      strip.addEventListener("transitionrun", onRun);
+      strip.addEventListener("transitionend", onEnd);
+      strip.addEventListener("transitioncancel", onEnd);
+    });
+    const stopFollowing = () => {
+      cancelAnimationFrame(following);
+      strips.forEach((strip) => {
+        strip.removeEventListener("transitionrun", onRun);
+        strip.removeEventListener("transitionend", onEnd);
+        strip.removeEventListener("transitioncancel", onEnd);
+      });
     };
 
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       targets.forEach((target, i) => (current[i] = target));
       write();
-      return;
+      return () => {
+        resize.disconnect();
+        stopFollowing();
+      };
     }
 
     let frame = 0;
@@ -318,11 +462,14 @@ export function Launches() {
       });
       if (settled) targets.forEach((target, i) => (current[i] = target));
       write();
-      if (settled) fitDots();
-      else frame = requestAnimationFrame(tick);
+      if (!settled) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      stopFollowing();
+    };
   }, [openId]);
 
   // One dotted outline for the whole list. It fades in around the first row the
@@ -332,42 +479,115 @@ export function Launches() {
     top: { at: 0, speed: 0, goal: 0 } as Edge,
     bottom: { at: 0, speed: 0, goal: 0 } as Edge,
     direction: 0, // 1 while heading down the list, -1 heading up
+    springing: false, // the edges are still springing toward their goals
     raf: 0,
     last: 0,
     // The cursor's vertical speed, in px per second, and when it was measured.
     pointer: { y: 0, t: 0, speed: 0 },
+    // How many dots are around the outline. Between whole numbers the last dot
+    // is only partly grown, so dots are added and taken away a little at a time
+    // as the outline grows and shrinks instead of all at once.
+    count: 0,
+    // How far the dots have marched clockwise, in dots.
+    march: 0,
   });
+
+  // The dots are drawn each frame. Their size, spacing, corner rounding and
+  // speed are set in styles.css on the (undrawn) rect.
+  const dotStyle = () => {
+    const rect = outline.current?.querySelector("rect");
+    if (!rect) return null;
+    const style = getComputedStyle(rect);
+    return {
+      size: parseFloat(style.strokeWidth) || 0,
+      gap: parseFloat(style.strokeDasharray.split(/[\s,]+/).pop() ?? "") || 0,
+      radius: parseFloat(style.rx) || 0,
+      step: parseFloat(style.animationDuration) * (style.animationDuration.endsWith("ms") ? 1 : 1000) || 600,
+    };
+  };
+  const dots = useRef<ReturnType<typeof dotStyle>>(null);
+
+  // The outline's rounded rectangle: how far around it is, and the point a given
+  // distance around it, starting at the top-left corner and going clockwise.
+  const shape = () => {
+    const el = outline.current;
+    const style = dots.current;
+    const { top, bottom } = motion.current;
+    if (!el || !style) return null;
+    const inset = style.size / 2;
+    const w = Math.max(el.offsetWidth - style.size, 0);
+    const h = Math.max(bottom.at - top.at - style.size, 0);
+    const r = Math.min(style.radius, w / 2, h / 2);
+    const across = w - 2 * r;
+    const down = h - 2 * r;
+    const corner = (Math.PI / 2) * r;
+    const around = 2 * across + 2 * down + 4 * corner;
+    // Each side, then the corner after it: where it starts, which way it runs,
+    // and the center the corner turns around.
+    const sides = [
+      { x: inset + r, y: inset, dx: 1, dy: 0, cx: inset + w - r, cy: inset + r, len: across, turn: -Math.PI / 2 },
+      { x: inset + w, y: inset + r, dx: 0, dy: 1, cx: inset + w - r, cy: inset + h - r, len: down, turn: 0 },
+      { x: inset + w - r, y: inset + h, dx: -1, dy: 0, cx: inset + r, cy: inset + h - r, len: across, turn: Math.PI / 2 },
+      { x: inset, y: inset + h - r, dx: 0, dy: -1, cx: inset + r, cy: inset + r, len: down, turn: Math.PI },
+    ];
+    const at = (distance: number): [number, number] => {
+      let d = ((distance % around) + around) % around;
+      for (const side of sides) {
+        if (d <= side.len) return [side.x + side.dx * d, side.y + side.dy * d];
+        d -= side.len;
+        if (d <= corner) {
+          const angle = side.turn + (r > 0 ? d / r : 0);
+          return [side.cx + r * Math.cos(angle), side.cy + r * Math.sin(angle)];
+        }
+        d -= corner;
+      }
+      return [sides[0].x, sides[0].y];
+    };
+    return { around, at };
+  };
 
   const draw = () => {
     const el = outline.current;
-    const { top, bottom } = motion.current;
+    const { top, bottom, count, march } = motion.current;
     if (!el) return;
     el.style.setProperty("--y", `${top.at.toFixed(2)}px`);
     el.style.setProperty("--h", `${(bottom.at - top.at).toFixed(2)}px`);
+    const path = el.querySelector("path");
+    const geometry = shape();
+    const style = dots.current;
+    if (!path || !geometry || !style || !(count > 0)) return;
+    const spacing = geometry.around / count;
+    const whole = Math.floor(count);
+    const parts: string[] = [];
+    for (let i = 0; i <= whole; i++) {
+      const radius = (style.size / 2) * (i < whole ? 1 : count - whole);
+      if (radius < 0.01) continue;
+      const [x, y] = geometry.at((i + march) * spacing);
+      parts.push(
+        `M${(x - radius).toFixed(2)} ${y.toFixed(2)}a${radius.toFixed(2)} ${radius.toFixed(2)} 0 1 0 ${(radius * 2).toFixed(2)} 0a${radius.toFixed(2)} ${radius.toFixed(2)} 0 1 0 ${(-radius * 2).toFixed(2)} 0`,
+      );
+    }
+    path.setAttribute("d", parts.join(""));
   };
 
-  // Fits a whole number of dots around the outline. The dots are spaced along
-  // the rectangle's edge, which starts and ends at the top-left corner; if the
-  // distance around isn't a whole number of gaps, the leftover makes a seam
-  // there, where a dot vanishes and another pops in a little way off. Telling
-  // the rectangle its edge is exactly that many gaps long spreads the leftover
-  // evenly, and the dots stretch with the outline as it springs between rows.
-  const fitDots = () => {
-    const rect = outline.current?.querySelector("rect");
-    if (!rect) return;
-    // The gap as styles.css sets it (--dot-gap), in px: "0px, 5.5px" -> 5.5
-    const gap = parseFloat(getComputedStyle(rect).strokeDasharray.split(/[\s,]+/).pop() ?? "");
-    rect.removeAttribute("pathLength");
-    const around = rect.getTotalLength();
-    if (!(gap > 0) || !(around > gap)) return;
-    rect.setAttribute("pathLength", (Math.round(around / gap) * gap).toFixed(3));
+  // A whole number of dots fits around the outline once it settles, so the
+  // ring has no seam.
+  const dotsWanted = () => {
+    const geometry = shape();
+    const gap = dots.current?.gap ?? 0;
+    if (!geometry || !(gap > 0)) return 0;
+    return Math.max(1, Math.round(geometry.around / gap));
   };
+
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const tick = (now: number) => {
     const m = motion.current;
-    // Small fixed steps keep the springs stable when a frame runs long.
-    let remaining = Math.min((now - m.last) / 1000, 0.05);
+    const el = outline.current;
+    const elapsed = Math.min((now - m.last) / 1000, 0.05);
     m.last = now;
+    // Small fixed steps keep the springs stable when a frame runs long.
+    let remaining = m.springing ? elapsed : 0;
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 240);
       remaining -= dt;
@@ -384,17 +604,41 @@ export function Launches() {
         else m.bottom.at = m.top.at + OUTLINE.minHeight;
       }
     }
-    const settled = [m.top, m.bottom].every(
-      (edge) => Math.abs(edge.goal - edge.at) < 0.1 && Math.abs(edge.speed) < 2,
-    );
-    if (settled) {
-      for (const edge of [m.top, m.bottom]) {
-        edge.at = edge.goal;
-        edge.speed = 0;
+    if (m.springing) {
+      const settled = [m.top, m.bottom].every(
+        (edge) => Math.abs(edge.goal - edge.at) < 0.1 && Math.abs(edge.speed) < 2,
+      );
+      if (settled) {
+        for (const edge of [m.top, m.bottom]) {
+          edge.at = edge.goal;
+          edge.speed = 0;
+        }
+        m.springing = false;
       }
     }
+
+    // Dots grow in or shrink away toward the number that fits.
+    const wanted = dotsWanted();
+    if (reducedMotion() || !(m.count > 0)) m.count = wanted;
+    else m.count += (wanted - m.count) * (1 - Math.exp(-elapsed * DOT_RATE));
+    if (Math.abs(wanted - m.count) < 0.002) m.count = wanted;
+
+    const active = !!el && "active" in el.dataset;
+    if (active && !reducedMotion()) m.march += (elapsed * 1000) / (dots.current?.step ?? 600);
+    // With a whole number of dots the ring looks the same one dot further on,
+    // so the count can be kept small. Never mid-change: that would move the
+    // partly grown dot.
+    if (m.count === wanted && m.march >= 1) m.march %= 1;
+
     draw();
-    m.raf = settled ? 0 : requestAnimationFrame(tick);
+    m.raf = active || m.springing || m.count !== wanted ? requestAnimationFrame(tick) : 0;
+  };
+
+  const run = () => {
+    const m = motion.current;
+    if (m.raf) return;
+    m.last = performance.now();
+    m.raf = requestAnimationFrame(tick);
   };
 
   const trackPointer = (e: PointerEvent) => {
@@ -421,25 +665,25 @@ export function Launches() {
     m.direction = Math.sign(top - m.top.goal);
     m.top.goal = top;
     m.bottom.goal = top + row.offsetHeight;
-    if (arriving || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    dots.current = dotStyle();
+    if (arriving || reducedMotion()) {
       // Arriving from outside the list: jump to the row rather than slide from the last one.
       for (const edge of [m.top, m.bottom]) {
         edge.at = edge.goal;
         edge.speed = 0;
       }
+      m.springing = false;
+      m.count = dotsWanted();
       draw();
-      fitDots();
     } else {
       // A cursor that has paused isn't moving, whatever its last reading said.
       const speed = performance.now() - m.pointer.t < 80 ? m.pointer.speed : 0;
       const kick = Math.max(-OUTLINE.maxKick, Math.min(OUTLINE.maxKick, speed * OUTLINE.kick));
       if (Math.sign(kick) === m.direction) (m.direction > 0 ? m.bottom : m.top).speed += kick;
-      if (!m.raf) {
-        m.last = performance.now();
-        m.raf = requestAnimationFrame(tick);
-      }
+      m.springing = true;
     }
     el.dataset.active = "";
+    run();
     playRowHover();
   };
 
@@ -455,11 +699,11 @@ export function Launches() {
     if (top === m.top.goal && bottom === m.bottom.goal) return;
     m.top.goal = top;
     m.bottom.goal = bottom;
-    if (!m.raf) {
+    if (!m.springing) {
       m.top.at = top;
       m.bottom.at = bottom;
-      draw();
     }
+    run();
   };
 
   const leaveList = (e: PointerEvent) => {
@@ -516,6 +760,7 @@ export function Launches() {
           <li className="launch-outline" ref={outline} aria-hidden="true">
             <svg>
               <rect />
+              <path />
             </svg>
           </li>
         </ul>

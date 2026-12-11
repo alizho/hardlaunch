@@ -14,10 +14,9 @@ import { RISO_PANEL } from "./lib/riso";
 export function App() {
   const [active, setActive] = useState<Section>("hero");
   const logoRef = useRef<HTMLHeadingElement>(null);
-  const [revealed, setRevealed] = useState(() => !isIntroPending());
 
   useEffect(() => {
-    if (isIntroPending()) return playIntro(() => setRevealed(true));
+    if (isIntroPending()) return playIntro();
   }, []);
 
   useEffect(() => {
@@ -42,7 +41,7 @@ export function App() {
       <Sidebar active={active} />
       <SoundToggle />
       <main>
-        <Hero logoRef={logoRef} revealed={revealed} />
+        <Hero logoRef={logoRef} />
         <Launches />
       </main>
       <Footer />

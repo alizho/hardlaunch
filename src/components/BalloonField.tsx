@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { BalloonWorld, type Body } from "../lib/balloons";
 import { balloons } from "../lib/companies";
 import { INTRO, introAssetsReady, isIntroPending, pop } from "../lib/intro";
@@ -29,6 +29,7 @@ const FLOAT_AFTER = 0.04;
 // Scroll parallax: the balloons cover this share of the scroll distance less
 // than the page does, so they hang back behind the content.
 const SCROLL_LAG = 0.3;
+const EXIT_MARGIN = 80; // design px past the top edge, so shadows and tilt clear it too
 
 // Points spaced evenly by distance around an ellipse, starting half a step past
 // its right edge so the top and bottom halves get the same number.
@@ -96,8 +97,12 @@ type Props = {
 
 export function BalloonField({ heroRef, logoRef }: Props) {
   const elements = useRef<(HTMLDivElement | null)[]>([]);
+  // The balloons only appear in the intro: they leave through the top of the
+  // screen and aren't part of the landing page after it.
+  const [gone, setGone] = useState(() => !isIntroPending());
 
   useEffect(() => {
+    if (gone) return;
     const hero = heroRef.current;
     const logo = logoRef.current;
     if (!hero || !logo) return;
@@ -278,11 +283,17 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     // Frame times are only ever compared with each other: the clock behind
     // them isn't guaranteed to agree with performance.now().
     let last = 0; // 0 until the first frame after starting
+    let escaping = false;
     const frame = (now: number) => {
       syncLogo();
       if (last) world.step((now - last) / 1000);
       last = now;
       world.render();
+      if (escaping && world.allEscaped(EXIT_MARGIN)) {
+        raf = 0;
+        setGone(true);
+        return;
+      }
       raf = requestAnimationFrame(frame);
     };
     const start = () => {
@@ -335,18 +346,18 @@ export function BalloonField({ heroRef, logoRef }: Props) {
           if (img) pops.push(pop(img, INTRO.balloonPop + i * INTRO.balloonStagger, 0.5, 640, undefined, false));
         });
         releaseTimer = window.setTimeout(() => {
-          holding = false;
-          if (BALLOON_DEFAULT === "orbit") {
-            // They swing out from where they are into the ring around the content.
-            syncToScroll();
-          } else {
-            // They all leave together and float straight up from where they are.
-            const spots = world.settleStraightUp();
-            for (const b of world.bodies) {
-              const spot = spots.get(b)!;
-              world.launch(b, spot.x, spot.y, INTRO.balloonFloat / 1000);
-            }
+          // They let go one after another in a random order and fly up and out
+          // through the top of the screen, bumping each other aside, then unmount.
+          const order = [...world.bodies];
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
           }
+          order.forEach((b, i) =>
+            world.escape(b, (i * INTRO.balloonExitStagger) / 1000),
+          );
+          escaping = true;
+          holding = false;
           start();
         }, INTRO.lift);
       });
@@ -367,7 +378,9 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       elements.current.forEach((el) => el?.removeEventListener("pointerdown", onDown));
       root.classList.remove("is-grabbing");
     };
-  }, [heroRef, logoRef]);
+  }, [heroRef, logoRef, gone]);
+
+  if (gone) return null;
 
   return (
     <div className="balloons" aria-hidden="true">

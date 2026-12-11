@@ -15,7 +15,10 @@ export type Body = {
   rest: number; // height this balloon settles at if nothing is above it
   scale?: number; // a little depth while orbiting; 1 otherwise
   el: HTMLElement;
-  launch?: { fromX: number; fromY: number; fromRot: number; x: number; y: number; start: number; duration: number }; // intro: floating to this spot
+  escape?: number; // intro exit: the world time it lets go and flies up off the screen
+  escapeRot?: number; // the tilt it had when it let go, which the flight's tilt eases out of
+  risen?: number; // how far it has risen since it let go, in units
+  launch?: { fromX: number; fromY: number; fromRot: number; x: number; y: number; start: number; duration: number; speed?: number }; // intro: floating to this spot, or with `speed`, straight up at that steady pace
 };
 
 type Orbit = {
@@ -66,6 +69,23 @@ const SWAY_CYCLES = 1.25; // side-to-side swings over the whole float
 const SWAY_REACH = 0.24; // how far a balloon swings, relative to its radius
 const DURATION_SPREAD = 0.05; // balloons take up to this fraction longer or shorter
 const REST_GAP = 6; // space between balloons when they settle at the top
+// The intro exit: each balloon lets go and rises at one steady pace, with the
+// intro float's gentle sway, until it's off the top of the screen. It eases up
+// to that pace from standstill, then never speeds up or slows down.
+const ESCAPE_SPEED = 200; // units/s
+const ESCAPE_EASE_IN = 0.7; // seconds to reach that pace
+const ESCAPE_SWAY_PERIOD = 2.6; // seconds per side-to-side swing, the intro float's pace
+const ESCAPE_TURN_IN = 1.4; // seconds for the flight's tilt to take over from the resting tilt
+// It shrinks in step with how far it has risen, so its edges keep the same
+// steady pace as its middle: easing the shrink in time would leave the edges
+// visibly speeding up as it ends.
+const ESCAPE_SHRINK = 0.82; // the scale it shrinks to
+const ESCAPE_SHRINK_DISTANCE = 1300; // units risen to get there: past the top even from low down
+// A frame can take this long and the exit still moves as far as the clock says,
+// so a busy moment mid-intro can't stall it.
+const ESCAPE_MAX_FRAME = 0.25;
+// Starts and ends at rest, so nothing it drives ever jumps.
+const smoothstep = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 // Orbit: balloons circle the page content clockwise in a loose, layered halo.
 //
 // Every balloon starts moving the moment the orbit starts, sweeping
@@ -370,6 +390,23 @@ export class BalloonWorld {
     return spots;
   }
 
+  // Lets a balloon go `delay` seconds from now, to rise straight up at a steady
+  // pace and out through the top.
+  escape(body: Body, delay: number) {
+    const start = this.time + delay;
+    body.escape = start;
+    body.escapeRot = body.rot;
+    body.launch = {
+      fromX: body.x, fromY: body.y, fromRot: body.rot, x: body.x, y: body.y,
+      start, duration: Infinity, speed: ESCAPE_SPEED,
+    };
+  }
+
+  // True once every balloon has cleared the top of the field by `margin` units.
+  allEscaped(margin: number) {
+    return this.bodies.every((b) => b.y + Math.max(b.w, b.h) / 2 < -margin);
+  }
+
   launch(body: Body, x: number, y: number, duration: number) {
     const spread = 1 + Math.sin(body.phase * 5) * DURATION_SPREAD;
     body.launch = { fromX: body.x, fromY: body.y, fromRot: body.rot, x, y, start: this.time, duration: duration * spread };
@@ -404,12 +441,17 @@ export class BalloonWorld {
     // `rise` divide by zero and turn every position into NaN, which the browser
     // rejects as a transform, leaving the balloons stuck where they are for good.
     if (!(frameDt > 0)) return;
-    const dt = Math.min(frameDt, 1 / 30) / SUBSTEPS;
-    for (let i = 0; i < SUBSTEPS; i++) this.substep(dt);
-    const decay = Math.exp(-Math.min(frameDt, 1 / 30) * 10);
+    // Normally a long frame is cut short, so a stall never flings anything.
+    // The intro's exit runs on the clock instead, in as many substeps as it needs.
+    const escaping = this.bodies.some((b) => b.escape !== undefined);
+    const frame = Math.min(frameDt, escaping ? ESCAPE_MAX_FRAME : 1 / 30);
+    const steps = Math.max(SUBSTEPS, Math.ceil(frame * 90));
+    const dt = frame / steps;
+    for (let i = 0; i < steps; i++) this.substep(dt);
+    const decay = Math.exp(-frame * 10);
     this.pointer.vx *= decay;
     this.pointer.vy *= decay;
-    this.tilt(Math.min(frameDt, 1 / 30));
+    this.tilt(frame);
   }
 
   render() {
@@ -435,7 +477,7 @@ export class BalloonWorld {
     // Balloons pass behind the Hard Launch logo rather than bumping it, so
     // only the screen edges hold them in.
     for (const b of this.bodies) {
-      if (b.launch) continue;
+      if (b.launch || b.escape !== undefined) continue;
       this.collideBounds(b);
     }
   }
@@ -443,13 +485,28 @@ export class BalloonWorld {
   // Sets the velocity that lands exactly on the curve, so tilt follows the sway
   // and the balloon hands over to `float` without a jump.
   private rise(b: Body, launch: NonNullable<Body["launch"]>, dt: number) {
-    const t = Math.min(1, (this.time - launch.start) / launch.duration);
+    if (launch.speed !== undefined) return this.riseSteadily(b, launch, dt);
+    // Clamped at 0 too: an exit float can be waiting for its turn.
+    const t = clamp((this.time - launch.start) / launch.duration, 0, 1);
     const lift = liftCurve(t);
     // The envelope keeps the sway at zero where the float starts and ends.
     const sway = Math.sin(t * SWAY_CYCLES * 2 * Math.PI + b.phase) * Math.sin(t * Math.PI) * b.r * SWAY_REACH;
     b.vx = (launch.fromX + (launch.x - launch.fromX) * lift + sway - b.x) / dt;
     b.vy = (launch.fromY + (launch.y - launch.fromY) * lift - b.y) / dt;
     if (t >= 1) b.launch = undefined;
+  }
+
+  // The exit's rise: distance grows evenly once it's up to pace (the ease-in is
+  // a constant speed-up, so the pace it reaches is held without a kink).
+  private riseSteadily(b: Body, launch: NonNullable<Body["launch"]>, dt: number) {
+    const age = Math.max(0, this.time - launch.start);
+    const e = ESCAPE_EASE_IN;
+    const risen = launch.speed! * (age < e ? (age * age) / (2 * e) : age - e / 2);
+    b.risen = risen;
+    // Sways at the intro float's pace and reach, growing in with the ease-in.
+    const sway = Math.sin((age / ESCAPE_SWAY_PERIOD) * 2 * Math.PI + b.phase) * b.r * SWAY_REACH * smoothstep(age / e);
+    b.vx = (launch.fromX + sway - b.x) / dt;
+    b.vy = (launch.fromY - risen - b.y) / dt;
   }
 
   private isUnderBalloon(b: Body) {
@@ -516,7 +573,9 @@ export class BalloonWorld {
         const b = list[j];
         // Rising balloons pass each other, so the formation holds its shape,
         // and so do balloons on their way into the orbit.
-        if (a.launch || b.launch || this.travelling(a) || this.travelling(b)) continue;
+        // Balloons floating out in the intro's exit do bump each other.
+        const passes = (x: Body) => (x.launch && x.escape === undefined) || this.travelling(x);
+        if (passes(a) || passes(b)) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const min = a.r + b.r;
@@ -533,10 +592,8 @@ export class BalloonWorld {
         // so one settling into the ring never knocks its neighbour backward.
         const gentle = this.orbit !== null && a !== this.grabbed && b !== this.grabbed;
         const overlap = (min - d) * (gentle ? ORBIT_SEPARATE : 1);
-        a.x -= nx * overlap * (invA / total);
-        a.y -= ny * overlap * (invA / total);
-        b.x += nx * overlap * (invB / total);
-        b.y += ny * overlap * (invB / total);
+        this.nudge(a, -nx * overlap * (invA / total), -ny * overlap * (invA / total));
+        this.nudge(b, nx * overlap * (invB / total), ny * overlap * (invB / total));
         const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (vn < 0 && !gentle) {
           const impulse = (-(1 + BALLOON_BOUNCE) * vn) / total;
@@ -546,6 +603,19 @@ export class BalloonWorld {
           b.vy += impulse * invB * ny;
         }
       }
+    }
+  }
+
+  // Moves a balloon aside. One on a scripted float has its whole path moved
+  // with it, or the float would pull it straight back into the other.
+  private nudge(b: Body, dx: number, dy: number) {
+    b.x += dx;
+    b.y += dy;
+    if (b.launch) {
+      b.launch.fromX += dx;
+      b.launch.x += dx;
+      b.launch.fromY += dy;
+      b.launch.y += dy;
     }
   }
 
@@ -569,7 +639,18 @@ export class BalloonWorld {
   private tilt(dt: number) {
     for (const b of this.bodies) {
       const sway = Math.sin(this.time * 0.8 + b.phase) * 2.5;
-      const target = clamp(b.vx * 0.03, -20, 20) + sway;
+      let target = clamp(b.vx * 0.03, -20, 20) + sway;
+      if (b.escape !== undefined) {
+        // Holds its resting tilt until it lets go, then eases from it into the
+        // flight's wobble, so the first frames never snap round.
+        const age = Math.max(0, this.time - b.escape);
+        const from = b.escapeRot ?? b.rot;
+        const goal = from + (target - from) * smoothstep(age / ESCAPE_TURN_IN);
+        // A light follow on top smooths over a bump from another balloon.
+        b.rot += (goal - b.rot) * (1 - Math.exp(-dt * 6));
+        b.scale = 1 + (ESCAPE_SHRINK - 1) * Math.min(1, (b.risen ?? 0) / ESCAPE_SHRINK_DISTANCE);
+        continue;
+      }
       const plan = this.orbit?.plans.get(b);
       const entry = plan ? this.progress(plan, this.time - this.orbit!.start) : 1;
       if (b.launch) {
