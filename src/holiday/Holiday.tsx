@@ -3,6 +3,7 @@ import { Cursor } from "../components/Cursor";
 import { ClaimForm } from "./ClaimForm";
 import { Present } from "./Present";
 import { Snow } from "./Snow";
+import { SnowCap } from "./SnowCap";
 import "./holiday.css";
 
 export function Holiday() {
@@ -20,7 +21,7 @@ export function Holiday() {
           <header className="holiday-header">
             <a href="https://hardlaunch.company" aria-label="Hard Launch">
               <img src="/holiday/wordmark-3d.svg" alt="" width={264} height={113} />
-              <img className="holiday-snowcap" src="/holiday/wordmark-snow.svg" alt="" width={272} height={121} />
+              <SnowCap />
             </a>
           </header>
 
