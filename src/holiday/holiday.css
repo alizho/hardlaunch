@@ -301,6 +301,10 @@ html.is-wrapped body {
   min-height: 96px;
 }
 
+.claim-sizes legend {
+  /* A legend is not a flex item, so the fieldset gap does not apply to it. */
+  margin-bottom: 8px;
+}
 .size-row {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -368,7 +372,9 @@ html.is-wrapped body {
 }
 
 .claim-submit {
-  width: 100%;
+  align-self: stretch;
+  width: auto;
+  min-width: 0;
   padding: 0.9em 0.6em 0.86em;
   font-size: 17px;
   border-radius: 12px;
