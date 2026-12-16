@@ -118,7 +118,7 @@ export function ClaimForm() {
       )}
 
       <button className="hl-button claim-submit" type="submit" disabled={status === "sending"}>
-        {status === "sending" ? "Sending…" : "Send me my merch"}
+        {status === "sending" ? "Sending…" : "Full send"}
       </button>
     </form>
   );
