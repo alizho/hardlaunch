@@ -95,12 +95,14 @@ body,
 }
 
 a,
-button {
+button,
+[data-cursor="point"] {
   cursor: url("/assets/cursors/point.png") 19 2, pointer;
   cursor: -webkit-image-set(url("/assets/cursors/point.png") 1x, url("/assets/cursors/point@2x.png") 2x) 15 5, pointer;
 }
 
-.balloon {
+.balloon,
+.present-bow {
   cursor: url("/assets/cursors/open.png") 23 20, grab;
   cursor: -webkit-image-set(url("/assets/cursors/open.png") 1x, url("/assets/cursors/open@2x.png") 2x) 23 20, grab;
 }
