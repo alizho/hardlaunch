@@ -404,8 +404,13 @@ html.is-wrapped body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  background: radial-gradient(ellipse 80% 70% at 50% 42%, #9ccdfb 0%, #79b9f9 45%, #4fabf8 100%);
+  background: radial-gradient(ellipse 70% 62% at 48% 52%, #5eacf8 0%, #79b9f9 38%, #9ccdfb 72%, #c4e3fd 100%);
   transition: opacity 0.9s var(--ease-in-out);
+}
+
+/* Once the bow lets go, the page below shows where the paper folds away. */
+.present:not([data-phase="wrapped"]) {
+  background: transparent;
 }
 
 .present[data-phase="fading"] {

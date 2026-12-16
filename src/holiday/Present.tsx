@@ -70,7 +70,7 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
         ref={canvasRef}
         className="present-canvas"
         role="img"
-        aria-label="A present wrapped in blue paper with a silver bow"
+        aria-label="Blue wrapping paper tied with a silver bow"
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
