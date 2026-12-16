@@ -34,9 +34,7 @@
 }
 
 html.is-wrapped,
-html.is-wrapped body,
-html.is-globe,
-html.is-globe body {
+html.is-wrapped body {
   overflow: hidden;
 }
 
@@ -518,125 +516,6 @@ html.is-globe body {
   }
 }
 
-/* ---------- The snow globe between the present and the page ---------- */
-
-.globe-intro {
-  --d: min(64vmin, 600px);
-  position: fixed;
-  z-index: 40;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  background: radial-gradient(ellipse 70% 62% at 50% 48%, #6fb6f9 0%, #84c0fa 38%, #a4d1fb 72%, #c8e5fd 100%);
-}
-/* Fine grain over the whole scene. */
-.globe-intro::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -0.45'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  opacity: 0.35;
-  mix-blend-mode: soft-light;
-}
-.globe-filters {
-  position: absolute;
-}
-
-/* The scroll scales this box. GlobeIntro.tsx sets its transform. */
-.globe-zoom {
-  transform-origin: 50% 50%;
-  will-change: transform;
-}
-.globe-stage {
-  position: relative;
-  width: var(--d);
-  height: var(--d);
-  margin-top: calc(var(--d) * -0.12);
-  transform-origin: 50% 50%;
-  transition:
-    transform 0.9s var(--ease-pop),
-    opacity 0.5s ease;
-}
-.globe-intro[data-stage="waiting"] .globe-stage {
-  opacity: 0;
-  transform: translateY(8vh) scale(0.7);
-}
-.globe-intro[data-stage="entering"] {
-  pointer-events: none;
-}
-
-.globe-ball,
-.globe-water,
-.globe-logos,
-.globe-frost {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-}
-.globe-ball {
-  filter: url(#globe-grain);
-}
-.globe-water {
-  background:
-    radial-gradient(circle at 55% 44%, #55acf2 0%, #5aaff2 34%, #7cbff5 54%, #b9dcf9 72%, #eef7ff 86%, #fff 94%, rgb(255 255 255 / 0.85) 100%);
-  box-shadow: 0 0 calc(var(--d) * 0.05) rgb(255 255 255 / 0.7);
-}
-.globe-logos {
-  overflow: hidden;
-  filter: blur(calc(var(--d) * 0.007)) saturate(1.2);
-}
-.globe-logos img {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  height: auto;
-  translate: -50% -50%;
-  will-change: transform;
-}
-/* Frost on the glass: white at the rim, clear in the middle, with a soft
-   window light at the top left and a bright band low on the right. */
-.globe-frost {
-  background:
-    radial-gradient(ellipse 30% 16% at 33% 20%, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0) 100%),
-    radial-gradient(circle at 42% 38%, rgb(255 255 255 / 0) 60%, rgb(255 255 255 / 0.55) 70%, rgb(255 255 255 / 0) 76%),
-    radial-gradient(circle at 55% 44%, rgb(232 244 255 / 0) 56%, rgb(232 244 255 / 0.55) 74%, rgb(255 255 255 / 0.95) 90%, rgb(255 255 255 / 0.6) 100%);
-}
-
-/* A frosted base under the ball, and its blue shadow. */
-.globe-base {
-  position: absolute;
-  left: 22.5%;
-  width: 55%;
-  top: 86%;
-  height: 24%;
-  border-radius: 6% 6% 50% 50% / 10% 10% 34% 34%;
-  background: linear-gradient(
-    90deg,
-    rgb(255 255 255 / 0.95) 0%,
-    rgb(255 255 255 / 0.55) 14%,
-    rgb(255 255 255 / 0.12) 32%,
-    rgb(255 255 255 / 0.12) 68%,
-    rgb(255 255 255 / 0.55) 86%,
-    rgb(255 255 255 / 0.95) 100%
-  );
-  filter: blur(calc(var(--d) * 0.008)) url(#globe-grain);
-}
-.globe-shadow {
-  position: absolute;
-  left: 26%;
-  width: 48%;
-  top: 92%;
-  height: 16%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #2f97ef 0%, rgb(47 151 239 / 0.75) 55%, rgb(47 151 239 / 0) 100%);
-  filter: url(#globe-grain);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .present,
   .present * {
@@ -645,13 +524,6 @@ html.is-globe body {
   }
   .present[data-phase="fading"] {
     transition: opacity 0.3s ease !important;
-  }
-  .globe-stage {
-    transition: none !important;
-    transform: none !important;
-  }
-  .globe-intro {
-    transition: opacity 0.3s ease;
   }
   .holiday :is(.holiday-header, .holiday-intro, .claim-card) {
     transform: none !important;

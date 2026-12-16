@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { GiftScene, supportsWebGL } from "./gift/GiftScene";
-import { LOGOS } from "./logos";
+
+// The ribbon is printed with the client logos, the same ones that float on
+// the main site. The ".directory" variants are flat versions for the list.
+const LOGOS = Object.entries(
+  import.meta.glob<string>("../assets/logos/*.svg", { query: "?url", import: "default", eager: true }),
+)
+  .filter(([path]) => !path.endsWith(".directory.svg"))
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([, url]) => url);
 
 type Phase = "wrapped" | "unwrapping" | "fading";
 
@@ -10,21 +18,13 @@ declare global {
   }
 }
 
-export function Present({
-  onUntie,
-  onOpen,
-  onDone,
-}: {
-  onUntie?: () => void;
-  onOpen: () => void;
-  onDone: () => void;
-}) {
+export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<GiftScene | null>(null);
   const [phase, setPhase] = useState<Phase>("wrapped");
   const [ready, setReady] = useState(false);
-  const handlers = useRef({ onUntie, onOpen, onDone });
-  handlers.current = { onUntie, onOpen, onDone };
+  const handlers = useRef({ onOpen, onDone });
+  handlers.current = { onOpen, onDone };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -43,10 +43,7 @@ export function Present({
     try {
       scene = new GiftScene(canvas, LOGOS, {
         onReady: () => setReady(true),
-        onUntie: () => {
-          setPhase("unwrapping");
-          handlers.current.onUntie?.();
-        },
+        onUntie: () => setPhase("unwrapping"),
         onOpen: () => handlers.current.onOpen(),
         onFade: () => setPhase("fading"),
         onDone: () => handlers.current.onDone(),

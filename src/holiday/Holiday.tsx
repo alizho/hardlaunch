@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Cursor } from "../components/Cursor";
 import { ClaimForm } from "./ClaimForm";
-import { GlobeIntro } from "./GlobeIntro";
-import { LOGOS } from "./logos";
 import { Present } from "./Present";
 import { Snow } from "./Snow";
 import { SnowCap } from "./SnowCap";
@@ -11,10 +9,6 @@ import "./holiday.css";
 export function Holiday() {
   const [opened, setOpened] = useState(false);
   const [wrapped, setWrapped] = useState(true);
-  // The snow globe shows when the wrapping comes off, and goes when the view
-  // has zoomed into it.
-  const [unwrapped, setUnwrapped] = useState(false);
-  const [globe, setGlobe] = useState(true);
 
   useEffect(() => {
     document.title = "Happy holidays from Hard Launch";
@@ -48,20 +42,7 @@ export function Holiday() {
         </footer>
       </main>
 
-      {globe && (
-        <GlobeIntro
-          logos={LOGOS}
-          active={unwrapped}
-          clear={!wrapped}
-          onEnter={() => setOpened(true)}
-          onDone={() => setGlobe(false)}
-        />
-      )}
-      {wrapped && <Present
-          onUntie={() => setUnwrapped(true)}
-          onOpen={() => setUnwrapped(true)}
-          onDone={() => setWrapped(false)}
-        />}
+      {wrapped && <Present onOpen={() => setOpened(true)} onDone={() => setWrapped(false)} />}
       <Cursor />
     </>
   );
