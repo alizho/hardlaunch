@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Cursor } from "../components/Cursor";
 import { ClaimForm } from "./ClaimForm";
 import { Present } from "./Present";
+import { Snow } from "./Snow";
 import "./holiday.css";
 
 export function Holiday() {
@@ -16,9 +17,10 @@ export function Holiday() {
     <>
       <main className="holiday" data-opened={opened}>
         <div className="holiday-top">
-            <header className="holiday-header">
+          <header className="holiday-header">
             <a href="https://hardlaunch.company" aria-label="Hard Launch">
               <img src="/holiday/wordmark-3d.svg" alt="" width={264} height={113} />
+              <img className="holiday-snowcap" src="/holiday/wordmark-snow.svg" alt="" width={272} height={121} />
             </a>
           </header>
 
@@ -32,6 +34,7 @@ export function Holiday() {
             </p>
           </section>
         </div>
+        <Snow />
 
         <ClaimForm />
 

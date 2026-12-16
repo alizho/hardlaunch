@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RIBBON_TILE_LOGOS } from "./textures";
+import { RIBBON_TILE_LENGTH } from "./textures";
 
 /**
  * A ribbon as a chain of Verlet particles, drawn as a flat strip.
@@ -19,6 +19,10 @@ export class Ribbon {
   bendScale = 1;
   bendStiffness: number;
   gravityScale: number;
+  /** Optional side direction for each particle (x, y, z), in place of the hint. */
+  sides: Float32Array | null = null;
+  /** How far the last end is cut on the slant, as a part of the ribbon width. */
+  cut = 0;
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private readonly widthHint: THREE.Vector3;
   private readonly width: number;
@@ -203,16 +207,30 @@ export class Ribbon {
       if (tangent.lengthSq() < 1e-10) tangent.set(1, 0, 0);
       tangent.normalize();
       // The width lies along the hint, made square to the ribbon's direction.
-      side.copy(this.widthHint).addScaledVector(tangent, -this.widthHint.dot(tangent));
+      if (this.sides) side.fromArray(this.sides, i * 3);
+      else side.copy(this.widthHint);
+      side.addScaledVector(tangent, -side.dot(tangent));
       if (side.lengthSq() < 1e-6) side.copy(last);
       side.normalize();
-      if (i > 0 && side.dot(last) < 0) side.negate();
+      if (i > 0 && !this.sides && side.dot(last) < 0) side.negate();
       last.copy(side);
 
       if (i > 0) along += p.distanceTo(a.fromArray(this.pos, (i - 1) * 3));
-      position.setXYZ(i * 2, p.x + side.x * half, p.y + side.y * half, p.z + side.z * half);
-      position.setXYZ(i * 2 + 1, p.x - side.x * half, p.y - side.y * half, p.z - side.z * half);
-      const u = along / (this.width * RIBBON_TILE_LOGOS);
+      // A slanted cut at the free end, as on a real ribbon tail.
+      const slant = i === this.count - 1 ? this.cut * this.width : 0;
+      position.setXYZ(
+        i * 2,
+        p.x + side.x * half + tangent.x * slant,
+        p.y + side.y * half + tangent.y * slant,
+        p.z + side.z * half + tangent.z * slant,
+      );
+      position.setXYZ(
+        i * 2 + 1,
+        p.x - side.x * half - tangent.x * slant,
+        p.y - side.y * half - tangent.y * slant,
+        p.z - side.z * half - tangent.z * slant,
+      );
+      const u = along / (this.width * RIBBON_TILE_LENGTH);
       uv.setXY(i * 2, u, 1);
       uv.setXY(i * 2 + 1, u, 0);
     }

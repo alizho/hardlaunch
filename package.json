@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "cannon-es": "^0.20.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.181.2"

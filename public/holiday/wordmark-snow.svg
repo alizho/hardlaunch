@@ -1,0 +1,33 @@
+<svg width="272" height="120.54" viewBox="-4 -8 272 120.54" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- Snow on the upward edges of the wordmark outline. The cap is the outline
+     minus itself moved down, with a lumpy lower edge. -->
+<defs>
+<path id="o" d="M199.124 0.000208148C206.232 0.000220157 212.767 2.72517 217.768 7.76457C222.748 12.744 225.482 19.2463 225.482 26.3591V41.2065C228.144 41.4328 230.668 42.1398 232.968 43.2401C235.798 41.886 238.968 41.1277 242.315 41.1277C254.291 41.1277 264 50.8366 264 62.8131V90.8545C264 102.831 254.291 112.54 242.315 112.54H23.9911C10.7412 112.54 0 101.799 0 88.5488V67.4866C0 60.4139 2.69185 53.89 7.70784 48.8803C12.7093 43.8591 19.2398 41.1277 26.3589 41.1277H28.7269C32.2143 41.1277 35.5279 41.8718 38.5175 43.2099V23.9913C38.5175 10.7414 49.2587 0.000208148 62.5086 0.000208148H199.124Z"/>
+<filter id="lumps" x="-5%" y="-20%" width="110%" height="160%">
+<feTurbulence type="fractalNoise" baseFrequency="0.11 0.06" numOctaves="2" seed="7" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+</filter>
+<filter id="soft" x="-5%" y="-20%" width="110%" height="160%" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="a"/>
+<feOffset in="a" dy="1.6" result="down"/>
+<feComposite in="down" in2="a" operator="out" result="edge"/>
+<feGaussianBlur in="edge" stdDeviation="0.9" result="edgeBlur"/>
+<feFlood flood-color="#9fd3f5" flood-opacity="0.9"/>
+<feComposite in2="edgeBlur" operator="in" result="shade"/>
+<feOffset in="a" dy="1.4" result="drop"/>
+<feGaussianBlur in="drop" stdDeviation="1.2" result="dropBlur"/>
+<feFlood flood-color="#00507e" flood-opacity="0.22"/>
+<feComposite in2="dropBlur" operator="in" result="shadow"/>
+<feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge>
+</filter>
+<mask id="cap" maskUnits="userSpaceOnUse" x="-10" y="-10" width="290" height="140">
+<g filter="url(#lumps)">
+<use href="#o" fill="#fff" transform="translate(0 -3.2)"/>
+<use href="#o" fill="#000" transform="translate(0 5.2)"/>
+</g>
+</mask>
+</defs>
+<g filter="url(#soft)">
+<rect x="-10" y="-10" width="290" height="140" fill="#fbfdff" mask="url(#cap)"/>
+</g>
+</svg>

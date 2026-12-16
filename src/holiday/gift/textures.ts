@@ -57,36 +57,29 @@ export function paperTexture(aspect: number) {
   return colorTexture(el);
 }
 
-/** One tile of silver ribbon with client logos, repeating along its length. */
+/** One tile of ribbon print: six client logos, two ribbon widths apart. */
 export const RIBBON_TILE_LOGOS = 6;
+/** The length of one tile, in ribbon widths. */
+export const RIBBON_TILE_LENGTH = RIBBON_TILE_LOGOS * 2;
 
-/** `turn` draws the logos a quarter turn back, for a ribbon that runs down the screen. */
+/**
+ * The logo print on a clear ground; the silver comes from the ribbon shader.
+ * `turn` draws the logos a quarter turn back, for a ribbon that runs down the
+ * screen, so they stand upright there too.
+ */
 export function ribbonTexture(logos: string[], offset = 0, turn = false) {
   const cell = 128;
-  const [el, ctx] = canvas(cell * RIBBON_TILE_LOGOS, cell);
-  // Shade across the width only, so tiles join without a seam.
-  const gradient = ctx.createLinearGradient(0, 0, 0, cell);
-  gradient.addColorStop(0, "#d6d2d4");
-  gradient.addColorStop(0.18, "#f7f2f4");
-  gradient.addColorStop(0.55, "#ebe7e9");
-  gradient.addColorStop(1, "#c9c6c8");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, el.width, cell);
+  const [el, ctx] = canvas(cell * 2 * RIBBON_TILE_LOGOS, cell);
   const texture = colorTexture(el, true);
 
   Promise.all(logos.map((src) => loadImage(src, 96))).then((images) => {
-    ctx.globalAlpha = 0.9;
     for (let i = 0; i < RIBBON_TILE_LOGOS; i++) {
       const img = images[(i + offset) % images.length];
       if (!img) continue;
-      if (!turn) {
-        drawContained(ctx, img, i * cell + 26, 26, 76);
-        continue;
-      }
       ctx.save();
-      ctx.translate(i * cell + cell / 2, cell / 2);
-      ctx.rotate(-Math.PI / 2);
-      drawContained(ctx, img, -38, -38, 76);
+      ctx.translate(i * cell * 2 + cell, cell / 2);
+      if (turn) ctx.rotate(-Math.PI / 2);
+      drawContained(ctx, img, -36, -36, 72);
       ctx.restore();
     }
     texture.needsUpdate = true;

@@ -106,9 +106,11 @@ html.is-wrapped body {
   letter-spacing: -0.02em;
 }
 
-/* Solid sky behind the title, then the brand's halftone cloud bank fades it
-   to white behind the top of the form. */
+/* One sky from the top of the page: a fine grain over the whole blue, then a
+   halftone fade to white behind the top of the form. It is all CSS, so the
+   pattern lines up with the top edge on every screen size. */
 .holiday-top {
+  --fade: clamp(260px, 30vw, 420px);
   position: relative;
   z-index: -1;
   align-self: stretch;
@@ -117,29 +119,78 @@ html.is-wrapped body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: #55aef8;
 }
+.holiday-top::before,
 .holiday-top::after {
   content: "";
   position: absolute;
   z-index: -1;
-  left: 0;
-  right: 0;
-  top: calc(100% - 1px);
-  /* Shows the lower 60% of the square image: the sky colour above matches its
-     top edge, so there is no seam. */
-  height: max(60vw, 540px);
-  background: url("/holiday/cloud-shader.png") center bottom / max(100%, 900px) auto no-repeat;
+  inset: 0 0 calc(-1 * var(--fade));
   pointer-events: none;
+}
+.holiday-top::before {
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.07) 0 0.6px, transparent 1px) 0 0 / 3px 3px,
+    linear-gradient(
+      to bottom,
+      #55aef8 0,
+      #55aef8 calc(100% - var(--fade) * 1.6),
+      #8ac8fb calc(100% - var(--fade) * 0.75),
+      #fff calc(100% - var(--fade) * 0.12)
+    );
+}
+/* Halftone: three sizes of white dots, each fading in lower down, so the
+   dots seem to grow as the sky turns white. */
+.holiday-top::after {
+  background:
+    radial-gradient(circle, #fff 0 1px, transparent 1.4px) 0 0 / 6px 6px,
+    radial-gradient(circle, #fff 0 1.8px, transparent 2.2px) 3px 3px / 6px 6px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - var(--fade) * 1.6),
+    rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.9),
+    #000 calc(100% - var(--fade) * 0.3)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - var(--fade) * 1.6),
+    rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.9),
+    #000 calc(100% - var(--fade) * 0.3)
+  );
+  opacity: 0.85;
 }
 
 .holiday-header {
   padding-top: clamp(20px, 4vh, 40px);
 }
+.holiday-header a {
+  position: relative;
+  display: block;
+}
 .holiday-header img {
   display: block;
   width: clamp(150px, 16vw, 220px);
   height: auto;
+}
+/* Snow on the top edges of the wordmark outline. Its box is the wordmark's
+   box (264 x 112.54) plus 4 units at the sides and 8 at the top. */
+.holiday-header .holiday-snowcap {
+  position: absolute;
+  left: calc(-4 / 264 * 100%);
+  top: calc(-8 / 112.54 * 100%);
+  width: calc(272 / 264 * 100%);
+  height: calc(120.54 / 112.54 * 100%);
+  pointer-events: none;
+}
+
+/* Snow that falls behind the page, in a loop. */
+.holiday-snow {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .holiday-intro {
@@ -456,6 +507,17 @@ html.is-wrapped body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;
+}
+
+/* On a tall screen the vertical ribbon runs at 62% from the left: keep the
+   hint in the space to its left. */
+@media (max-aspect-ratio: 4 / 5) {
+  .present-hint {
+    left: 16px;
+    translate: none;
+    width: calc(62% - 2.1vh - 28px);
+    text-align: center;
+  }
 }
 
 @keyframes hint-in {
