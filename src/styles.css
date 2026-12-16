@@ -102,7 +102,7 @@ button,
 }
 
 .balloon,
-.present-bow {
+[data-grab="true"] {
   cursor: url("/assets/cursors/open.png") 23 20, grab;
   cursor: -webkit-image-set(url("/assets/cursors/open.png") 1x, url("/assets/cursors/open@2x.png") 2x) 23 20, grab;
 }

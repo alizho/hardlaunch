@@ -14,7 +14,7 @@ function stateFor(target: EventTarget | null): CursorState {
   if (document.documentElement.classList.contains("is-grabbing")) return "grab";
   if (!(target instanceof Element)) return "arrow";
   if (target.closest('[aria-disabled="true"]')) return "arrow";
-  if (target.closest(".balloon, .present-bow")) return "open";
+  if (target.closest(".balloon, [data-grab='true']")) return "open";
   if (target.closest("a, button, [data-cursor='point']")) return "point";
   return "arrow";
 }
