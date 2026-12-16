@@ -4,16 +4,23 @@ type Stage = "waiting" | "shown" | "entering";
 
 type Body = { x: number; y: number; vx: number; vy: number; a: number; va: number; r: number; el: HTMLElement | null };
 
-/** How long the globe shows before it zooms in by itself, in ms. */
-const DWELL = 4200;
-/** How long the zoom into the globe takes, in ms. Keep in sync with holiday.css. */
-const ZOOM = 1400;
+/** How far a scroll must go to zoom all the way in, in screen heights. */
+const TRAVEL = 1.4;
+/** At this part of the zoom the page behind starts to come in. */
+const REVEAL = 0.55;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
 
 /**
  * The step between the present and the page: a frosted snow globe with the
- * partner logos floating inside. It shows when the wrapping comes off, then
- * the view zooms into the glass and the page appears. A click or a key press
- * goes in at once.
+ * partner logos floating inside. It shows when the wrapping comes off. Then a
+ * scroll moves the view into the glass, and the page appears. The scroll
+ * controls the zoom directly, so a scroll back moves out again. A click on the
+ * button, or Enter, goes in at once.
  */
 export function GlobeIntro({
   logos,
@@ -27,8 +34,14 @@ export function GlobeIntro({
   onDone: () => void;
 }) {
   const [stage, setStage] = useState<Stage>("waiting");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const logosRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLButtonElement>(null);
   const sphereRef = useRef<HTMLDivElement>(null);
   const bodies = useRef<Body[]>([]);
+  /** The zoom the scroll asks for, and the zoom on screen, from 0 to 1. */
+  const target = useRef(0);
   const handlers = useRef({ onEnter, onDone });
   handlers.current = { onEnter, onDone };
 
@@ -50,25 +63,110 @@ export function GlobeIntro({
     if (active && stage === "waiting") setStage("shown");
   }, [active, stage]);
 
-  const enter = () => setStage((s) => (s === "shown" ? "entering" : s));
+  /** Go all the way in. After this, a scroll back does nothing. */
+  const enter = () => {
+    target.current = 1;
+    setStage((s) => (s === "shown" ? "entering" : s));
+  };
 
-  // Go in by itself after a while.
+  // The scroll: the wheel, a finger on a touch screen, and the keys.
   useEffect(() => {
     if (stage !== "shown") return;
-    const id = window.setTimeout(enter, DWELL);
-    return () => window.clearTimeout(id);
-  }, [stage]);
-
-  useEffect(() => {
-    if (stage !== "entering") return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const a = window.setTimeout(() => handlers.current.onEnter(), still ? 0 : ZOOM * 0.35);
-    const b = window.setTimeout(() => handlers.current.onDone(), still ? 300 : ZOOM);
+    const move = (dy: number) => {
+      target.current = clamp01(target.current + dy / (window.innerHeight * TRAVEL));
+      if (target.current >= 1) enter();
+    };
+    // When the scroll stops past the middle, finish the zoom.
+    let idle = 0;
+    const settle = () => {
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => {
+        if (target.current > 0.5) enter();
+      }, 450);
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      move(e.deltaY * unit);
+      settle();
+    };
+    let lastY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      lastY = e.touches[0].clientY;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (lastY === null) return;
+      e.preventDefault();
+      const y = e.touches[0].clientY;
+      move((lastY - y) * 1.6);
+      lastY = y;
+    };
+    const onTouchEnd = () => {
+      lastY = null;
+      settle();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const step = window.innerHeight * TRAVEL * 0.3;
+      if (e.key === "Enter") enter();
+      else if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") move(step);
+      else if (e.key === "ArrowUp" || e.key === "PageUp") move(-step);
+      else return;
+      e.preventDefault();
+      settle();
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("keydown", onKey);
     return () => {
-      window.clearTimeout(a);
-      window.clearTimeout(b);
+      window.clearTimeout(idle);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("keydown", onKey);
     };
   }, [stage]);
+
+  // The zoom follows the scroll with a little lag, so it feels smooth.
+  useEffect(() => {
+    if (stage === "waiting") return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let p = 0;
+    let revealed = false;
+    let done = false;
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
+      last = now;
+      const goal = target.current;
+      // Go in a little faster at the end, so it does not drag.
+      const rate = goal >= 1 ? 3.2 : 7;
+      p = still ? goal : p + (goal - p) * (1 - Math.exp(-dt * rate));
+      if (goal >= 1 && p > 0.995) p = 1;
+
+      const zoom = still ? 1 : Math.pow(9, Math.pow(p, 1.7));
+      if (zoomRef.current) zoomRef.current.style.transform = `scale(${zoom})`;
+      if (logosRef.current) logosRef.current.style.opacity = String(1 - smooth(0.4, 0.75, p));
+      if (hintRef.current) hintRef.current.style.opacity = String(1 - smooth(0, 0.2, p));
+      if (rootRef.current) rootRef.current.style.opacity = String(1 - smooth(0.72, 1, p));
+
+      if (!revealed && p >= REVEAL) {
+        revealed = true;
+        handlers.current.onEnter();
+      }
+      if (!done && p >= 1) {
+        done = true;
+        cancelAnimationFrame(frame);
+        handlers.current.onDone();
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [stage === "waiting"]);
 
   // The logos float in the glass. Units are parts of the sphere size, with
   // (0, 0) at its centre. A shake at the start throws them out from the middle.
@@ -177,17 +275,8 @@ export function GlobeIntro({
     return () => cancelAnimationFrame(frame);
   }, [stage === "waiting"]);
 
-  useEffect(() => {
-    if (stage === "waiting") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " " || e.key === "Escape") enter();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [stage === "waiting"]);
-
   return (
-    <div className="globe-intro" data-stage={stage} onClick={enter}>
+    <div className="globe-intro" data-stage={stage} ref={rootRef}>
       <svg className="globe-filters" aria-hidden="true" width="0" height="0">
         {/* Sandy edges: noise moves each pixel a little, as in the reference. */}
         <filter id="globe-grain" x="-10%" y="-10%" width="120%" height="120%">
@@ -196,12 +285,13 @@ export function GlobeIntro({
         </filter>
       </svg>
 
+      <div className="globe-zoom" ref={zoomRef}>
       <div className="globe-stage">
         <div className="globe-base" aria-hidden="true" />
         <div className="globe-shadow" aria-hidden="true" />
         <div className="globe-ball" ref={sphereRef}>
           <div className="globe-water" />
-          <div className="globe-logos" aria-hidden="true">
+          <div className="globe-logos" aria-hidden="true" ref={logosRef}>
             {logos.map((src, i) => (
               <img
                 key={src}
@@ -218,9 +308,13 @@ export function GlobeIntro({
           <div className="globe-frost" />
         </div>
       </div>
+      </div>
 
-      <button type="button" className="globe-enter hl-button hl-button-white" onClick={enter}>
-        Step inside
+      <button type="button" className="globe-enter" ref={hintRef} onClick={enter}>
+        <span>Scroll to step inside</span>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
     </div>
   );

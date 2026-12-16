@@ -528,8 +528,8 @@ html.is-globe body {
   display: grid;
   place-items: center;
   overflow: hidden;
-  cursor: pointer;
   user-select: none;
+  touch-action: none;
   -webkit-user-select: none;
   background: radial-gradient(ellipse 70% 62% at 50% 48%, #6fb6f9 0%, #84c0fa 38%, #a4d1fb 72%, #c8e5fd 100%);
 }
@@ -547,6 +547,11 @@ html.is-globe body {
   position: absolute;
 }
 
+/* The scroll scales this box. GlobeIntro.tsx sets its transform. */
+.globe-zoom {
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
 .globe-stage {
   position: relative;
   width: var(--d);
@@ -561,18 +566,8 @@ html.is-globe body {
   opacity: 0;
   transform: translateY(8vh) scale(0.7);
 }
-/* The zoom into the glass. ZOOM in GlobeIntro.tsx matches this time. */
 .globe-intro[data-stage="entering"] {
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.5s ease 0.85s;
-}
-.globe-intro[data-stage="entering"] .globe-logos {
-  opacity: 0;
-}
-.globe-intro[data-stage="entering"] .globe-stage {
-  transform: scale(7);
-  transition: transform 1.4s cubic-bezier(0.7, 0, 0.25, 1);
 }
 
 .globe-ball,
@@ -594,7 +589,6 @@ html.is-globe body {
 .globe-logos {
   overflow: hidden;
   filter: blur(calc(var(--d) * 0.007)) saturate(1.2);
-  transition: opacity 0.5s ease 0.25s;
 }
 .globe-logos img {
   position: absolute;
@@ -648,15 +642,33 @@ html.is-globe body {
   left: 50%;
   bottom: clamp(24px, 7vh, 64px);
   translate: -50% 0;
-  font-size: 18px;
-  transition: opacity 0.4s ease;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 8px rgb(0 74 122 / 0.35);
 }
-.globe-intro[data-stage="shown"] .globe-enter {
+.globe-enter svg {
+  filter: drop-shadow(0 1px 6px rgb(0 74 122 / 0.35));
+  animation: globe-nudge 1.6s ease-in-out infinite;
+}
+.globe-intro[data-stage="shown"] .globe-enter span {
   animation: hint-in 0.7s var(--ease-pop) 0.9s both;
 }
 .globe-intro:not([data-stage="shown"]) .globe-enter {
-  opacity: 0;
-  pointer-events: none;
+  visibility: hidden;
+}
+@keyframes globe-nudge {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(4px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -672,8 +684,11 @@ html.is-globe body {
     transition: none !important;
     transform: none !important;
   }
-  .globe-intro[data-stage="entering"] {
-    transition: opacity 0.3s ease !important;
+  .globe-intro {
+    transition: opacity 0.3s ease;
+  }
+  .globe-enter svg {
+    animation: none;
   }
   .holiday :is(.holiday-header, .holiday-intro, .claim-card) {
     transform: none !important;
