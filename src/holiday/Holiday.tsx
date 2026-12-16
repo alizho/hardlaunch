@@ -52,6 +52,7 @@ export function Holiday() {
         <GlobeIntro
           logos={LOGOS}
           active={unwrapped}
+          clear={!wrapped}
           onEnter={() => setOpened(true)}
           onDone={() => setGlobe(false)}
         />
