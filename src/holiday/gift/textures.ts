@@ -63,13 +63,16 @@ export const RIBBON_TILE_LOGOS = 6;
 export const RIBBON_TILE_LENGTH = RIBBON_TILE_LOGOS * 2;
 
 /**
- * The logo print on a clear ground; the silver comes from the ribbon shader.
+ * The logo print on a white ground; the satin colour and sheen come from the
+ * ribbon material. The ink is a little thin, as on a printed ribbon.
  * `turn` draws the logos a quarter turn back, for a ribbon that runs down the
  * screen, so they stand upright there too.
  */
 export function ribbonTexture(logos: string[], offset = 0, turn = false) {
   const cell = 128;
   const [el, ctx] = canvas(cell * 2 * RIBBON_TILE_LOGOS, cell);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, el.width, el.height);
   const texture = colorTexture(el, true);
 
   Promise.all(logos.map((src) => loadImage(src, 96))).then((images) => {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { paperMaterial, satinMaterial, SUN } from "./materials";
 import { Ribbon } from "./ribbon";
 import { paperTexture, ribbonTexture } from "./textures";
@@ -88,6 +89,8 @@ function disposeTree(root: THREE.Object3D) {
     for (const material of materials) {
       const uniforms = (material as THREE.ShaderMaterial).uniforms ?? {};
       for (const { value } of Object.values(uniforms)) if (value instanceof THREE.Texture) textures.add(value);
+      const map = (material as THREE.MeshStandardMaterial).map;
+      if (map && map.image instanceof HTMLCanvasElement && map.image.height > 64) textures.add(map);
       material.dispose();
     }
   });
@@ -102,7 +105,9 @@ export class GiftScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 3.6);
+  private readonly sky = new THREE.HemisphereLight(0xf4f8ff, 0x4f8fd6, 0.12);
+  private environment: THREE.Texture | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private root = new THREE.Group();
@@ -127,7 +132,7 @@ export class GiftScene {
   private tailFloor = 0;
   private bandFloor = 0;
   private handles: THREE.Mesh[] = [];
-  private knot!: THREE.Mesh;
+  private knot!: Ribbon;
   private readonly knotRest = new THREE.Vector3();
   private readonly knotPin = new THREE.Vector3();
   private knotTilt = -0.4;
@@ -153,13 +158,23 @@ export class GiftScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The satin is lit by the scene; the paper shader keeps its exact colours.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
 
-    // The light only casts the bow's shadow; the shaders do their own shading.
+    // A soft room to reflect, so the satin has something to shine with.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environment = this.environment;
+    this.scene.environmentRotation.set(0.4, 0.6, 0);
+
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.radius = 6;
-    this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.sun, this.sun.target);
+    this.sun.shadow.radius = 5;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.01;
+    this.scene.add(this.sun, this.sun.target, this.sky);
 
     this.build();
     window.addEventListener("resize", this.resize);
@@ -212,7 +227,8 @@ export class GiftScene {
   }
 
   private allRibbons() {
-    return [...this.bands.map((b) => b.ribbon), ...this.loops.map((l) => l.ribbon), ...this.tails];
+    const knot = this.knot ? [this.knot] : [];
+    return [...this.bands.map((b) => b.ribbon), ...this.loops.map((l) => l.ribbon), ...this.tails, ...knot];
   }
 
   private fitCamera(aspect: number) {
@@ -277,7 +293,7 @@ export class GiftScene {
 
     this.shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(vw + 2, vh + 2).rotateX(-Math.PI / 2),
-      new THREE.ShadowMaterial({ color: 0x00365e, opacity: 0.2 }),
+      new THREE.ShadowMaterial({ color: 0x00365e, opacity: 0.26 }),
     );
     this.shadowPlane.position.y = 0.002;
     this.shadowPlane.receiveShadow = true;
@@ -293,12 +309,15 @@ export class GiftScene {
       const ribbon = new Ribbon(points, {
         width: rw,
         widthHint: hint,
-        material: satinMaterial(this.L, ribbonTexture(this.logos, offset, turn)),
+        material: satinMaterial(ribbonTexture(this.logos, offset, turn)),
         bendStiffness: 0.25,
         gravityScale: 1,
+        cols: 5,
+        contact: 0.32,
       });
       ribbon.bendRest.fill(ribbon.segment * 2);
       ribbon.mesh.castShadow = false;
+      this.root.add(ribbon.contact!);
       // Held at the screen edges (where it wraps round the sides) and under the knot.
       const ends = [0, n - 1].map((i) => {
         const pin = ribbon.point(i);
@@ -330,16 +349,20 @@ export class GiftScene {
     this.knotPin.copy(K);
 
     const loop = (out: THREE.Vector3, length: number, width: number): Loop => {
-      const n = 48;
+      const n = 120;
       const points = Array.from({ length: n }, () => K.clone());
       const ribbon = new Ribbon(points, {
         width: rw,
         widthHint: UP,
-        material: satinMaterial(this.L),
+        material: satinMaterial(),
         bendStiffness: 0,
         gravityScale: 0,
+        cols: 11,
       });
       ribbon.sides = new Float32Array(n * 3);
+      ribbon.widths = new Float32Array(n);
+      ribbon.pleats = new Float32Array(n);
+      ribbon.cup = 0.13;
       this.root.add(ribbon.mesh);
       return { ribbon, out: out.clone().normalize(), length, width };
     };
@@ -355,11 +378,17 @@ export class GiftScene {
       const ribbon = new Ribbon(points, {
         width: rw,
         widthHint: new THREE.Vector3().crossVectors(UP, dir),
-        material: satinMaterial(this.L),
+        material: satinMaterial(),
         bendStiffness: 0.15,
         gravityScale: 1,
+        cols: 7,
+        contact: 0.34,
       });
       ribbon.cut = 0.42;
+      ribbon.cup = 0.03;
+      // Gathered where it comes out of the knot, then open and flat.
+      ribbon.widths = new Float32Array(n).map((_, i) => 0.62 + 0.38 * Math.min(1, i / 5));
+      ribbon.pleats = new Float32Array(n).map((_, i) => 0.06 * Math.max(0, 1 - i / 5));
       ribbon.pins.set(0, this.knotPin);
       ribbon.bendRest.fill(ribbon.segment * 2);
       return ribbon;
@@ -373,18 +402,22 @@ export class GiftScene {
     ];
     this.tails = [tail(new THREE.Vector3(-0.5, 0, 0.86), 4.0 * rw), tail(new THREE.Vector3(0.86, 0, 0.5), 4.2 * rw)];
     this.tailBase = this.tails.map((r) => r.segment);
-    for (const r of this.tails) this.root.add(r.mesh);
+    for (const r of this.tails) this.root.add(r.mesh, r.contact!);
     this.shapeLoops(1);
 
-    // The knot: a short band of ribbon wrapped round the middle of the bow.
-    const radius = 0.62 * rw;
-    const arc = 1.15;
-    const geometry = new THREE.CylinderGeometry(radius, radius, 1.75 * rw, 28, 1, true, Math.PI - arc, arc * 2);
-    geometry.rotateX(Math.PI / 2);
-    this.knot = new THREE.Mesh(geometry, satinMaterial(this.L));
-    this.knot.castShadow = true;
+    // The knot: a short piece of ribbon wrapped tight round the middle of the
+    // bow, gathered into folds by the loops under it.
+    const kn = 28;
+    this.knot = new Ribbon(
+      Array.from({ length: kn }, (_, i) => K.clone().setX(K.x + i * 0.01)),
+      { width: rw * 1.02, widthHint: UP, material: satinMaterial(), bendStiffness: 0, gravityScale: 0, cols: 15 },
+    );
+    this.knot.sides = new Float32Array(kn * 3);
+    this.knot.widths = new Float32Array(kn).map((_, i) => 1 + 0.22 * ((i / (kn - 1)) * 2 - 1) ** 2);
+    this.knot.pleats = new Float32Array(kn).fill(0.045);
+    this.knot.cup = -0.1;
     this.placeKnot(0);
-    this.root.add(this.knot);
+    this.root.add(this.knot.mesh);
 
     // Invisible, generous grab areas at the tail ends: easy to catch on touch.
     this.handles = this.tails.map((_, i) => {
@@ -398,10 +431,28 @@ export class GiftScene {
   /** Puts the knot on its pin. `gone` 0 is the full knot, 1 is drawn away. */
   private placeKnot(gone: number) {
     const { rw } = this.L;
-    this.knot.position.copy(this.knotPin);
-    this.knot.position.y -= 0.22 * rw;
-    this.knot.rotation.set(0, this.knotTilt, 0);
-    this.knot.scale.setScalar(Math.max(1 - gone, 0.001));
+    const knot = this.knot;
+    const scale = Math.max(1 - gone, 0.001);
+    // The wrap runs over the top, round an axis through the two loops.
+    const axis = new THREE.Vector3(Math.sin(this.knotTilt), 0, Math.cos(this.knotTilt));
+    const across = new THREE.Vector3().crossVectors(UP, axis);
+    const center = this.knotPin.clone();
+    center.y -= 0.24 * rw;
+    const radius = 0.6 * rw * scale;
+    const arc = 1.3;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < knot.count; i++) {
+      const a = ((i / (knot.count - 1)) * 2 - 1) * arc;
+      // A little flatter on top than a round tube: pulled tight over the loops.
+      p.copy(center)
+        .addScaledVector(across, Math.sin(a) * radius * 1.08)
+        .addScaledVector(UP, Math.cos(a) * radius * 0.86);
+      p.toArray(knot.pos, i * 3);
+      p.toArray(knot.prev, i * 3);
+      axis.toArray(knot.sides!, i * 3);
+    }
+    knot.mesh.scale.setScalar(1);
+    knot.mesh.visible = scale > 0.02;
   }
 
   /**
@@ -438,6 +489,10 @@ export class GiftScene {
         outward.normalize();
         side.copy(outward).multiplyScalar(Math.cos(0.55)).addScaledVector(UP, -Math.sin(0.55));
         side.toArray(ribbon.sides!, i * 3);
+        // Gathered into folds where it goes into the knot, open and full round the end.
+        const open = THREE.MathUtils.smoothstep(along, 0.02, 0.4);
+        ribbon.widths![i] = 0.5 + 0.5 * open;
+        ribbon.pleats![i] = 0.075 * (1 - open);
       }
       ribbon.mesh.visible = scale > 0.02;
     }
@@ -549,7 +604,7 @@ export class GiftScene {
     const gone = clamp01(t / 0.2);
     this.shapeLoops((1 - this.progress * 0.85) * (1 - easeIn(gone)));
     this.placeKnot(easeIn(gone));
-    this.knot.visible = gone < 1;
+    this.knot.mesh.visible = gone < 1;
 
     // The bands slide out over the edges, the tails with them.
     const slide = easeIn(clamp01((t - BANDS_START) / BANDS_TIME));
@@ -566,6 +621,7 @@ export class GiftScene {
 
     once("paper", FLAPS_START, () => {
       this.shadowPlane.visible = false;
+      for (const r of this.allRibbons()) if (r.contact) r.contact.visible = false;
       // Nothing holds the ribbons up now: they go with the paper.
       this.tailFloor = this.bandFloor = -Infinity;
     });
@@ -630,7 +686,7 @@ export class GiftScene {
 
   private hitBow() {
     if (this.untiedAt >= 0) return null;
-    const targets = [...this.tails.map((t) => t.mesh), ...this.handles, ...this.loops.map((l) => l.ribbon.mesh), this.knot];
+    const targets = [...this.tails.map((t) => t.mesh), ...this.handles, ...this.loops.map((l) => l.ribbon.mesh), this.knot.mesh];
     const hit = this.raycaster.intersectObjects(targets, false)[0];
     if (!hit) return null;
     const handle = hit.object.userData.tail as number | undefined;
@@ -763,6 +819,7 @@ export class GiftScene {
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
     document.documentElement.classList.remove("is-grabbing");
     this.teardown();
+    this.environment?.dispose();
     this.renderer.dispose();
   }
 }

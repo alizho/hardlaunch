@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { RIBBON_TILE_LENGTH } from "./textures";
 
 /**
- * A ribbon as a chain of Verlet particles, drawn as a flat strip.
+ * A ribbon as a chain of Verlet particles, drawn as a strip of satin with a
+ * few vertices across its width, so it can cup, gather and fold.
  *
  * Distance constraints keep its length, "bend" constraints between every
  * second particle give it the stiffness of satin, and an orientation hint keeps
@@ -23,10 +24,21 @@ export class Ribbon {
   sides: Float32Array | null = null;
   /** How far the last end is cut on the slant, as a part of the ribbon width. */
   cut = 0;
+  /** Optional width scale for each particle: below 1 where the ribbon is gathered. */
+  widths: Float32Array | null = null;
+  /** Optional fold depth for each particle, as a part of the width: gathered satin. */
+  pleats: Float32Array | null = null;
+  /** How far the edges curl to the face side, as a part of the width. */
+  cup = 0;
+  /** A soft shadow on the paper below the ribbon. */
+  readonly contact: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  /** Where the contact shadow falls, from the ribbon, per unit of height above the paper. */
+  contactOffset = new THREE.Vector3(0.6, 0, 0.8);
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private readonly widthHint: THREE.Vector3;
   private readonly width: number;
   private readonly geometry: THREE.BufferGeometry;
+  private readonly cols: number;
 
   constructor(
     points: THREE.Vector3[],
@@ -36,6 +48,10 @@ export class Ribbon {
       material: THREE.Material;
       bendStiffness: number;
       gravityScale: number;
+      /** Vertices across the width. */
+      cols?: number;
+      /** Add a soft shadow on the paper, with this darkness. */
+      contact?: number;
     },
   ) {
     this.count = points.length;
@@ -57,19 +73,38 @@ export class Ribbon {
     this.bendStiffness = options.bendStiffness;
     this.gravityScale = options.gravityScale;
 
+    const C = (this.cols = Math.max(2, options.cols ?? 7));
     this.geometry = new THREE.BufferGeometry();
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.count * 6), 3));
-    this.geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.count * 4), 2));
-    const index: number[] = [];
-    for (let i = 0; i < this.count - 1; i++) {
-      const a = i * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-    this.geometry.setIndex(index);
+    this.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.count * C * 3), 3));
+    this.geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.count * C * 2), 2));
+    this.geometry.setIndex(gridIndex(this.count, C));
     this.mesh = new THREE.Mesh(this.geometry, options.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+
+    if (options.contact) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.count * 2 * 3), 3));
+      geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.count * 2 * 2), 2));
+      geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.count * 2 * 4), 4));
+      geometry.setIndex(gridIndex(this.count, 2));
+      const contact = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({
+          color: 0x00365e,
+          map: contactTexture(),
+          transparent: true,
+          opacity: options.contact,
+          depthWrite: false,
+          vertexColors: true,
+          toneMapped: false,
+        }),
+      );
+      contact.frustumCulled = false;
+      contact.renderOrder = -1;
+      this.contact = contact;
+    }
     this.updateMesh();
   }
 
@@ -188,6 +223,7 @@ export class Ribbon {
   }
 
   updateMesh() {
+    const C = this.cols;
     const position = this.geometry.getAttribute("position") as THREE.BufferAttribute;
     const uv = this.geometry.getAttribute("uv") as THREE.BufferAttribute;
     const p = new THREE.Vector3();
@@ -195,9 +231,15 @@ export class Ribbon {
     const b = new THREE.Vector3();
     const tangent = new THREE.Vector3();
     const side = new THREE.Vector3();
+    const face = new THREE.Vector3();
     const last = new THREE.Vector3();
-    const half = this.width / 2;
+    const q = new THREE.Vector3();
     let along = 0;
+
+    const contact = this.contact?.geometry;
+    const cPos = contact?.getAttribute("position") as THREE.BufferAttribute | undefined;
+    const cUv = contact?.getAttribute("uv") as THREE.BufferAttribute | undefined;
+    const cColor = contact?.getAttribute("color") as THREE.BufferAttribute | undefined;
 
     for (let i = 0; i < this.count; i++) {
       this.point(i, p);
@@ -214,34 +256,52 @@ export class Ribbon {
       side.normalize();
       if (i > 0 && !this.sides && side.dot(last) < 0) side.negate();
       last.copy(side);
+      face.crossVectors(tangent, side).normalize();
 
       if (i > 0) along += p.distanceTo(a.fromArray(this.pos, (i - 1) * 3));
+      const width = this.width * (this.widths ? this.widths[i] : 1);
+      const pleat = this.pleats ? this.pleats[i] * this.width : 0;
       // A slanted cut at the free end, as on a real ribbon tail.
       const slant = i === this.count - 1 ? this.cut * this.width : 0;
-      position.setXYZ(
-        i * 2,
-        p.x + side.x * half + tangent.x * slant,
-        p.y + side.y * half + tangent.y * slant,
-        p.z + side.z * half + tangent.z * slant,
-      );
-      position.setXYZ(
-        i * 2 + 1,
-        p.x - side.x * half - tangent.x * slant,
-        p.y - side.y * half - tangent.y * slant,
-        p.z - side.z * half - tangent.z * slant,
-      );
       const u = along / (this.width * RIBBON_TILE_LENGTH);
-      uv.setXY(i * 2, u, 1);
-      uv.setXY(i * 2 + 1, u, 0);
+
+      for (let j = 0; j < C; j++) {
+        const v = j / (C - 1);
+        const s = v * 2 - 1; // -1 at one edge, 1 at the other
+        const lift = this.cup * this.width * s * s + pleat * Math.sin(v * Math.PI * 5);
+        q.copy(p)
+          .addScaledVector(side, (s * width) / 2)
+          .addScaledVector(face, lift)
+          .addScaledVector(tangent, slant * s);
+        position.setXYZ(i * C + j, q.x, q.y, q.z);
+        uv.setXY(i * C + j, u, v);
+      }
+
+      if (cPos && cUv && cColor) {
+        // Higher above the paper: the shadow falls further off, wider and fainter.
+        const h = Math.max(0, p.y);
+        const spread = width * (0.62 + h * 0.9);
+        const fade = Math.max(0, 1 - h / (this.width * 3));
+        for (let j = 0; j < 2; j++) {
+          const s = j * 2 - 1;
+          q.copy(p).addScaledVector(this.contactOffset, h + this.width * 0.06).addScaledVector(side, s * spread);
+          cPos.setXYZ(i * 2 + j, q.x, 0.004, q.z);
+          cUv.setXY(i * 2 + j, u, j);
+          cColor.setXYZW(i * 2 + j, 1, 1, 1, fade * fade);
+        }
+      }
     }
     position.needsUpdate = true;
     uv.needsUpdate = true;
     this.geometry.computeVertexNormals();
     this.geometry.computeBoundingSphere();
+    if (cPos && cUv && cColor) cPos.needsUpdate = cUv.needsUpdate = cColor.needsUpdate = true;
   }
 
   dispose() {
     this.geometry.dispose();
+    this.contact?.geometry.dispose();
+    this.contact?.material.dispose();
   }
 }
 
@@ -259,4 +319,37 @@ export function collisionBox(half: THREE.Vector3): CollisionBox {
     inverse: new THREE.Quaternion(),
     half,
   };
+}
+
+function gridIndex(rows: number, cols: number) {
+  const index: number[] = [];
+  for (let i = 0; i < rows - 1; i++) {
+    for (let j = 0; j < cols - 1; j++) {
+      const a = i * cols + j;
+      const b = a + cols;
+      index.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  return index;
+}
+
+let contactMap: THREE.Texture | null = null;
+
+/** A soft band, dark in the middle and clear at both sides. Shared by all ribbons. */
+function contactTexture() {
+  if (contactMap) return contactMap;
+  const el = document.createElement("canvas");
+  el.width = 4;
+  el.height = 64;
+  const ctx = el.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, 64);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(0.3, "rgba(255,255,255,0.75)");
+  g.addColorStop(0.5, "rgba(255,255,255,1)");
+  g.addColorStop(0.7, "rgba(255,255,255,0.75)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 64);
+  contactMap = new THREE.CanvasTexture(el);
+  return contactMap;
 }

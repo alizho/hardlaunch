@@ -26,10 +26,7 @@ export function Holiday() {
           </header>
 
           <section className="holiday-intro">
-            <p className="holiday-kicker">
-              <span className="holiday-pill">Happy holidays</span>
-            </p>
-            <h1 className="holiday-title">We made you merch</h1>
+            <h1 className="holiday-title">Happy holidays</h1>
             <p className="holiday-lede">
               Thanks for rooting for us this year. Tell us where to send yours and pick a size.
             </p>
