@@ -215,11 +215,23 @@ html.is-wrapped body {
 
 .holiday-lede {
   margin: 18px auto 0;
-  max-width: 30ch;
-  font-size: clamp(18px, 1.8vw, 22px);
+  max-width: 44ch;
+  font-size: clamp(17px, 1.6vw, 20px);
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1.3;
+  text-wrap: pretty;
   text-shadow: 0 0.26rem 0.61rem rgba(0, 0, 0, 0.18);
+}
+
+/* The heart at the end of the lede. See BlueHeart.tsx. */
+.holiday-heart {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.3em;
+  margin-left: 0.05em;
+  vertical-align: -0.3em;
+  overflow: visible;
+  filter: drop-shadow(0 0.1em 0.14em rgb(0 60 110 / 0.28));
 }
 
 /* ---------- Form card ---------- */
@@ -235,6 +247,17 @@ html.is-wrapped body {
   box-shadow: 0 24px 60px -24px rgb(0 108 157 / 0.35);
 }
 
+/* Email and phone side by side, stacked on a narrow screen. */
+.claim-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 14px;
+}
+@media (max-width: 520px) {
+  .claim-row {
+    grid-template-columns: 1fr;
+  }
+}
 .claim-field {
   display: flex;
   flex-direction: column;
@@ -444,7 +467,7 @@ html.is-wrapped body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  background: radial-gradient(ellipse 70% 62% at 48% 52%, #5eacf8 0%, #79b9f9 38%, #9ccdfb 72%, #c4e3fd 100%);
+  background: radial-gradient(ellipse 70% 62% at 48% 52%, #3a9ef7 0%, #4fa9f8 38%, #6cb8f9 72%, #95cdfb 100%);
   transition: opacity 0.9s var(--ease-in-out);
 }
 

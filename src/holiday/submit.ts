@@ -3,6 +3,8 @@ export type Size = (typeof SIZES)[number];
 
 export type Claim = {
   name: string;
+  email: string;
+  phone: string;
   address: string;
   size: Size;
 };

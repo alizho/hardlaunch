@@ -3,8 +3,13 @@ import { SIZES, submitClaim, type Size } from "./submit";
 
 type Status = "idle" | "sending" | "sent" | "error";
 
+/** A light check: something, an @, something, a dot, something. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function ClaimForm() {
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [size, setSize] = useState<Size | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -14,6 +19,8 @@ export function ClaimForm() {
     event.preventDefault();
     const empty = [
       !name.trim() && "name",
+      !EMAIL.test(email.trim()) && "email",
+      phone.replace(/\D/g, "").length < 6 && "phone number",
       !address.trim() && "address",
       !size && "size",
     ].filter(Boolean) as string[];
@@ -22,7 +29,7 @@ export function ClaimForm() {
 
     setStatus("sending");
     try {
-      await submitClaim({ name: name.trim(), address: address.trim(), size });
+      await submitClaim({ name: name.trim(), email: email.trim(), phone: phone.trim(), address: address.trim(), size });
       setStatus("sent");
     } catch {
       setStatus("error");
@@ -63,6 +70,50 @@ export function ClaimForm() {
           aria-invalid={invalid("name")}
           placeholder="Your full name"
         />
+      </div>
+
+      <div className="claim-row">
+        <div className="claim-field">
+          <label className="claim-label" htmlFor="claim-email">
+            Email
+          </label>
+          <input
+            id="claim-email"
+            className="claim-input"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clear("email");
+            }}
+            aria-invalid={invalid("email")}
+            placeholder="you@company.com"
+          />
+        </div>
+
+        <div className="claim-field">
+          <label className="claim-label" htmlFor="claim-phone">
+            Phone
+          </label>
+          <input
+            id="claim-phone"
+            className="claim-input"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              clear("phone number");
+            }}
+            aria-invalid={invalid("phone number")}
+            placeholder="+1 555 123 4567"
+          />
+        </div>
       </div>
 
       <div className="claim-field">
