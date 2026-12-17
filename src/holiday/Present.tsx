@@ -57,7 +57,7 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
     if (import.meta.env.DEV) window.__gift = scene;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) scene.pull();
 
-    // The "Pull me" tag sits just past the right tail's end and points the way to pull.
+    // The "Pull me" tag sits just past the left tail's end and points the way to pull.
     let cueFrame = 0;
     const placeCue = () => {
       cueFrame = requestAnimationFrame(placeCue);
@@ -110,12 +110,6 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
           </svg>
           Pull me
         </div>
-      </div>
-      <div className="present-hint">
-        <p>Grab a ribbon end and pull</p>
-        <button type="button" className="hl-button hl-button-white" onClick={() => sceneRef.current?.pull()}>
-          Pull the ribbon
-        </button>
       </div>
     </div>
   );

@@ -13,7 +13,14 @@ type LogoFlake = {
   angle: number;
   spin: number;
   alpha: number;
+  /** 0 to 1: the logo fades out near the text. */
+  fade: number;
 };
+
+/** The logos keep clear of these: they fade out before they get behind them. */
+const CLEAR = ".holiday-header img, .holiday-title, .holiday-lede, .claim-card";
+/** How far from the text a logo starts to fade, in CSS pixels. */
+const CLEAR_GAP = 56;
 
 // The client logos, the same ones on the ribbon. The ".directory" variants are
 // flat versions for the list.
@@ -109,6 +116,7 @@ export function Snow() {
         angle: (Math.random() - 0.5) * 0.6,
         spin: (Math.random() - 0.5) * 0.12,
         alpha: 0.35 + depth * 0.35,
+        fade: 0,
       };
     };
 
@@ -133,21 +141,40 @@ export function Snow() {
         if (!room(l.x, l.y, l.size, null)) l.y = -l.size * 2 - i * l.size * 2;
         logos.push(l);
       });
-      draw(0);
+      draw(0, 1);
     };
 
-    const draw = (time: number) => {
+    /** 1 when a logo at (x, y) is well clear of the text, 0 when it touches it. */
+    const clearance = (x: number, y: number, size: number, rects: DOMRect[]) => {
+      let fade = 1;
+      for (const r of rects) {
+        const dx = Math.max(r.left - x, 0, x - r.right);
+        const dy = Math.max(r.top - y, 0, y - r.bottom);
+        const gap = Math.hypot(dx, dy) - size / 2;
+        fade = Math.min(fade, Math.max(0, Math.min(1, gap / CLEAR_GAP)));
+      }
+      return fade;
+    };
+
+    /** Draws a frame. `ease` is how far each logo's fade moves to its target: 1 is all the way. */
+    const draw = (time: number, ease: number) => {
       ctx.clearRect(0, 0, width, height);
       ctx.shadowColor = "rgba(0, 80, 140, 0.25)";
+      const rects = Array.from(document.querySelectorAll(CLEAR), (el) => el.getBoundingClientRect()).filter(
+        (r) => r.width > 0 && r.bottom > 0 && r.top < height,
+      );
       for (const l of logos) {
-        if (!l.img) continue;
+        const x = l.x + Math.sin(time * 0.35 + l.phase) * l.sway;
+        const target = clearance(x, l.y, l.size, rects);
+        l.fade += (target - l.fade) * ease;
+        if (!l.img || l.fade < 0.01) continue;
         const scale = l.size / Math.max(l.img.width, l.img.height);
         const w = l.img.width * scale;
         const h = l.img.height * scale;
         ctx.save();
-        ctx.globalAlpha = l.alpha;
+        ctx.globalAlpha = l.alpha * l.fade;
         ctx.shadowBlur = 6;
-        ctx.translate(l.x + Math.sin(time * 0.35 + l.phase) * l.sway, l.y);
+        ctx.translate(x, l.y);
         ctx.rotate(l.angle + Math.sin(time * 0.5 + l.phase) * 0.15);
         ctx.drawImage(l.img, -w / 2, -h / 2, w, h);
         ctx.restore();
@@ -187,7 +214,8 @@ export function Snow() {
           }
         }
       }
-      draw(now / 1000);
+      // The page scrolls under the snow, so the fade eases in and out.
+      draw(now / 1000, Math.min(1, dt * 5));
     };
 
     resize();
@@ -198,13 +226,17 @@ export function Snow() {
         .then((img) => {
           if (!alive || !logos[i]) return;
           logos[i].img = img;
-          if (still) draw(0);
+          if (still) draw(0, 1);
         })
         .catch(() => {});
     });
-    if (!still) frame = requestAnimationFrame(tick);
+    // Still snow: draw again on scroll, so the logos still keep clear of the text.
+    const redraw = () => draw(0, 1);
+    if (still) window.addEventListener("scroll", redraw, { passive: true });
+    else frame = requestAnimationFrame(tick);
     return () => {
       alive = false;
+      window.removeEventListener("scroll", redraw);
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
     };

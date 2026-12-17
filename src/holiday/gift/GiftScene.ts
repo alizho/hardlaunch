@@ -674,7 +674,8 @@ export class GiftScene {
   private tug() {
     if (this.touched || this.untiedAt >= 0 || this.time < this.nextTug) return;
     this.nextTug = this.time + 3.4;
-    const tail = this.tails[1];
+    // The left tail: the one with the "Pull me" tag.
+    const tail = this.tails[0];
     const lift = 0.035 * this.L.rw;
     for (let i = tail.count - 8; i < tail.count; i++) tail.prev[i * 3 + 1] -= lift * ((i - tail.count + 9) / 8);
   }
@@ -758,10 +759,10 @@ export class GiftScene {
     this.endGrab();
   };
 
-  /** For the button and the keyboard: a hand pulls the right tail for you. */
+  /** For the keyboard: a hand pulls the left tail for you. */
   pull() {
     if (this.untiedAt >= 0 || this.autoPull) return;
-    const tail = this.tails[1];
+    const tail = this.tails[0];
     const index = tail.count - 1;
     const from = tail.point(index);
     this.startGrab(tail, index, from);
@@ -791,17 +792,17 @@ export class GiftScene {
   }
 
   /**
-   * For the "Pull me" tag: where the right tail ends on screen, in CSS pixels,
+   * For the "Pull me" tag: where the left tail ends on screen, in CSS pixels,
    * and the screen direction away from the knot. Null when the tag must go.
    */
   pullCue() {
-    if (this.touched || this.untiedAt >= 0 || !this.tails[1]) return null;
+    if (this.touched || this.untiedAt >= 0 || !this.tails[0]) return null;
     const rect = this.canvas.getBoundingClientRect();
     const screen = (v: THREE.Vector3) => {
       const p = v.clone().project(this.camera);
       return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
     };
-    const ribbon = this.tails[1];
+    const ribbon = this.tails[0];
     const end = screen(ribbon.point(ribbon.count - 1));
     const knot = screen(this.knotRest);
     const dx = end.x - knot.x;

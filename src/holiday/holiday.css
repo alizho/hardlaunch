@@ -499,30 +499,7 @@ html.is-wrapped body {
   opacity: 1;
 }
 
-.present-hint {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(24px, 7vh, 64px);
-  translate: -50% 0;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  width: max-content;
-  animation: hint-in 0.7s var(--ease-pop) 0.8s both;
-}
-.present-hint p {
-  margin: 0;
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #fff;
-  text-shadow: 0 1px 8px rgb(0 74 122 / 0.35);
-}
-.present-hint .hl-button {
-  font-size: 18px;
-}
-/* "Pull me": a small tag past the right tail's end. Present.tsx moves it. */
+/* "Pull me": a small tag past the left tail's end. Present.tsx moves it. */
 .present-cue {
   position: fixed;
   left: 0;
@@ -570,21 +547,8 @@ html.is-wrapped body {
   }
 }
 
-.present:not([data-phase="wrapped"]) .present-hint {
+.present:not([data-phase="wrapped"]) .present-cue {
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-
-/* On a tall screen the vertical ribbon runs at 62% from the left: keep the
-   hint in the space to its left. */
-@media (max-aspect-ratio: 4 / 5) {
-  .present-hint {
-    left: 16px;
-    translate: none;
-    width: calc(62% - 2.1vh - 28px);
-    text-align: center;
-  }
 }
 
 @keyframes hint-in {
