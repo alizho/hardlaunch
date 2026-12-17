@@ -2,9 +2,55 @@ import { useEffect, useRef } from "react";
 
 type Flake = { x: number; y: number; r: number; speed: number; sway: number; phase: number; alpha: number };
 
+type LogoFlake = {
+  img: HTMLCanvasElement | null;
+  x: number;
+  y: number;
+  size: number;
+  speed: number;
+  sway: number;
+  phase: number;
+  angle: number;
+  spin: number;
+  alpha: number;
+};
+
+// The client logos, the same ones on the ribbon. The ".directory" variants are
+// flat versions for the list.
+const LOGOS = Object.entries(
+  import.meta.glob<string>("../assets/logos/*.svg", { query: "?url", import: "default", eager: true }),
+)
+  .filter(([path]) => !path.endsWith(".directory.svg"))
+  .map(([, url]) => url);
+
+/** Load a logo and paint it plain white, at a size that stays sharp. */
+function whiteLogo(url: string, size: number): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const ratio = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+      const w = ratio >= 1 ? size : size * ratio;
+      const h = ratio >= 1 ? size / ratio : size;
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w));
+      c.height = Math.max(1, Math.round(h));
+      const g = c.getContext("2d");
+      if (!g) return reject(new Error("no 2d context"));
+      g.drawImage(img, 0, 0, c.width, c.height);
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      resolve(c);
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
 /**
  * Soft snow that falls behind the page and loops forever. Flakes that leave
- * the bottom come back in at the top. With reduced motion, the snow stays
+ * the bottom come back in at the top. The client logos fall with the snow,
+ * in white and much more slowly, as large flakes. With reduced motion, the snow stays
  * still.
  */
 export function Snow() {
@@ -16,6 +62,8 @@ export function Snow() {
     if (!canvas || !ctx) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let flakes: Flake[] = [];
+    let logos: LogoFlake[] = [];
+    let alive = true;
     let width = 0;
     let height = 0;
     let frame = 0;
@@ -35,6 +83,22 @@ export function Snow() {
       };
     };
 
+    const logoFlake = (img: HTMLCanvasElement | null, y: number): LogoFlake => {
+      const depth = Math.random();
+      return {
+        img,
+        x: Math.random() * width,
+        y,
+        size: 26 + depth * 30,
+        speed: 6 + depth * 9,
+        sway: 10 + depth * 16,
+        phase: Math.random() * Math.PI * 2,
+        angle: (Math.random() - 0.5) * 0.6,
+        spin: (Math.random() - 0.5) * 0.12,
+        alpha: 0.35 + depth * 0.35,
+      };
+    };
+
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = window.innerWidth;
@@ -44,11 +108,29 @@ export function Snow() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const count = Math.round(Math.min(160, (width * height) / 9000));
       flakes = Array.from({ length: count }, () => flake(Math.random() * height));
+      // Spread the logos over the full height, so the screen never shows a gap.
+      logos = logos.length
+        ? logos.map((l, i) => ({ ...logoFlake(l.img, ((i + Math.random()) / logos.length) * height) }))
+        : LOGOS.map((_, i) => logoFlake(null, ((i + Math.random()) / LOGOS.length) * height));
       draw(0);
     };
 
     const draw = (time: number) => {
       ctx.clearRect(0, 0, width, height);
+      ctx.shadowColor = "rgba(0, 80, 140, 0.25)";
+      for (const l of logos) {
+        if (!l.img) continue;
+        const scale = l.size / Math.max(l.img.width, l.img.height);
+        const w = l.img.width * scale;
+        const h = l.img.height * scale;
+        ctx.save();
+        ctx.globalAlpha = l.alpha;
+        ctx.shadowBlur = 6;
+        ctx.translate(l.x + Math.sin(time * 0.35 + l.phase) * l.sway, l.y);
+        ctx.rotate(l.angle + Math.sin(time * 0.5 + l.phase) * 0.15);
+        ctx.drawImage(l.img, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
       for (const f of flakes) {
         const x = f.x + Math.sin(time * 0.6 + f.phase) * f.sway;
         ctx.globalAlpha = f.alpha;
@@ -69,13 +151,29 @@ export function Snow() {
         f.y += f.speed * dt;
         if (f.y - f.r > height) Object.assign(f, flake(-f.r * 2));
       }
+      for (const l of logos) {
+        l.y += l.speed * dt;
+        l.angle += l.spin * dt;
+        if (l.y - l.size > height) Object.assign(l, logoFlake(l.img, -l.size));
+      }
       draw(now / 1000);
     };
 
     resize();
     window.addEventListener("resize", resize);
+    // Paint each logo white once, at twice the largest size for sharp edges.
+    LOGOS.forEach((url, i) => {
+      whiteLogo(url, 112)
+        .then((img) => {
+          if (!alive || !logos[i]) return;
+          logos[i].img = img;
+          if (still) draw(0);
+        })
+        .catch(() => {});
+    });
     if (!still) frame = requestAnimationFrame(tick);
     return () => {
+      alive = false;
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
     };
