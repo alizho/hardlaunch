@@ -386,6 +386,9 @@ export class GiftScene {
       });
       ribbon.cut = 0.42;
       ribbon.cup = 0.03;
+      // A tail lies face up wherever it is dragged, and folds softly where it bunches.
+      ribbon.flat = true;
+      ribbon.smooth = 2;
       // Gathered where it comes out of the knot, then open and flat.
       ribbon.widths = new Float32Array(n).map((_, i) => 0.62 + 0.38 * Math.min(1, i / 5));
       ribbon.pleats = new Float32Array(n).map((_, i) => 0.06 * Math.max(0, 1 - i / 5));
@@ -785,6 +788,26 @@ export class GiftScene {
     const p = ribbon.point(ribbon.count - 2).project(this.camera);
     const rect = this.canvas.getBoundingClientRect();
     return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+  }
+
+  /**
+   * For the "Pull me" tag: where the right tail ends on screen, in CSS pixels,
+   * and the screen direction away from the knot. Null when the tag must go.
+   */
+  pullCue() {
+    if (this.touched || this.untiedAt >= 0 || !this.tails[1]) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const screen = (v: THREE.Vector3) => {
+      const p = v.clone().project(this.camera);
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+    };
+    const ribbon = this.tails[1];
+    const end = screen(ribbon.point(ribbon.count - 1));
+    const knot = screen(this.knotRest);
+    const dx = end.x - knot.x;
+    const dy = end.y - knot.y;
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: end.x, y: end.y, dx: dx / len, dy: dy / len };
   }
 
   get state() {

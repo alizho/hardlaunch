@@ -213,6 +213,13 @@ html.is-wrapped body {
     0 3px 8px rgb(0 90 140 / 0.22);
 }
 
+/* On a phone the title fills the width. */
+@media (max-width: 600px) {
+  .holiday-title {
+    font-size: clamp(52px, 16vw, 96px);
+  }
+}
+
 .holiday-lede {
   margin: 18px auto 0;
   max-width: 44ch;
@@ -515,6 +522,54 @@ html.is-wrapped body {
 .present-hint .hl-button {
   font-size: 18px;
 }
+/* "Pull me": a small tag past the right tail's end. Present.tsx moves it. */
+.present-cue {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.present-cue[data-hidden] {
+  opacity: 0;
+}
+.present-cue-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  translate: -50% -50%;
+  padding: 7px 12px 7px 9px;
+  border-radius: 999px;
+  background: #fff;
+  color: #00afff;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow:
+    0 6px 16px rgb(0 74 122 / 0.25),
+    inset 0 -2px 0 rgb(0 120 200 / 0.12);
+  animation:
+    hint-in 0.7s var(--ease-pop) 1.2s both,
+    cue-nudge 1.4s ease-in-out 2s infinite;
+}
+.present-cue-arrow {
+  flex: none;
+  rotate: var(--angle, 0rad);
+}
+@keyframes cue-nudge {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  45% {
+    transform: translate(calc(var(--dx, 1) * 9px), calc(var(--dy, 0) * 9px));
+  }
+}
+
 .present:not([data-phase="wrapped"]) .present-hint {
   opacity: 0;
   pointer-events: none;

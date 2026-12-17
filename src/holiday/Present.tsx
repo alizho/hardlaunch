@@ -23,6 +23,7 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
   const sceneRef = useRef<GiftScene | null>(null);
   const [phase, setPhase] = useState<Phase>("wrapped");
   const [ready, setReady] = useState(false);
+  const cueRef = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onOpen, onDone });
   handlers.current = { onOpen, onDone };
 
@@ -56,7 +57,30 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
     if (import.meta.env.DEV) window.__gift = scene;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) scene.pull();
 
+    // The "Pull me" tag sits just past the right tail's end and points the way to pull.
+    let cueFrame = 0;
+    const placeCue = () => {
+      cueFrame = requestAnimationFrame(placeCue);
+      const tag = cueRef.current;
+      if (!tag) return;
+      const cue = scene.pullCue();
+      if (!cue) {
+        tag.dataset.hidden = "";
+        return;
+      }
+      const away = 64;
+      const margin = 70;
+      const x = Math.min(innerWidth - margin, Math.max(margin, cue.x + cue.dx * away));
+      const y = Math.min(innerHeight - 40, Math.max(40, cue.y + cue.dy * away));
+      tag.style.transform = `translate(${x}px, ${y}px)`;
+      tag.style.setProperty("--dx", cue.dx.toFixed(3));
+      tag.style.setProperty("--dy", cue.dy.toFixed(3));
+      tag.style.setProperty("--angle", `${Math.atan2(cue.dy, cue.dx)}rad`);
+    };
+    placeCue();
+
     return () => {
+      cancelAnimationFrame(cueFrame);
       root.classList.remove("is-wrapped");
       scene.dispose();
       sceneRef.current = null;
@@ -79,6 +103,14 @@ export function Present({ onOpen, onDone }: { onOpen: () => void; onDone: () => 
           }
         }}
       />
+      <div ref={cueRef} className="present-cue" aria-hidden="true">
+        <div className="present-cue-tag">
+          <svg className="present-cue-arrow" viewBox="0 0 24 24" width="18" height="18">
+            <path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Pull me
+        </div>
+      </div>
       <div className="present-hint">
         <p>Grab a ribbon end and pull</p>
         <button type="button" className="hl-button hl-button-white" onClick={() => sceneRef.current?.pull()}>

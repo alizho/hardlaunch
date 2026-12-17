@@ -83,15 +83,28 @@ export function Snow() {
       };
     };
 
+    // All logos fall at one speed, so a logo never catches up with another.
+    const LOGO_SPEED = 10;
+    const LOGO_SWAY = 10;
+
+    /** True when a logo at (x, y) has room: it keeps clear of every other logo. */
+    const room = (x: number, y: number, size: number, skip: LogoFlake | null) =>
+      logos.every((o) => {
+        if (o === skip) return true;
+        // The sway moves each logo a little to the sides: leave room for both.
+        const gap = (size + o.size) * 0.5 * 1.15 + LOGO_SWAY * 2;
+        return Math.hypot(o.x - x, o.y - y) >= gap;
+      });
+
     const logoFlake = (img: HTMLCanvasElement | null, y: number): LogoFlake => {
       const depth = Math.random();
       return {
         img,
         x: Math.random() * width,
         y,
-        size: 26 + depth * 30,
-        speed: 6 + depth * 9,
-        sway: 10 + depth * 16,
+        size: 26 + depth * 26,
+        speed: LOGO_SPEED,
+        sway: LOGO_SWAY,
         phase: Math.random() * Math.PI * 2,
         angle: (Math.random() - 0.5) * 0.6,
         spin: (Math.random() - 0.5) * 0.12,
@@ -108,10 +121,18 @@ export function Snow() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const count = Math.round(Math.min(160, (width * height) / 9000));
       flakes = Array.from({ length: count }, () => flake(Math.random() * height));
-      // Spread the logos over the full height, so the screen never shows a gap.
-      logos = logos.length
-        ? logos.map((l, i) => ({ ...logoFlake(l.img, ((i + Math.random()) / logos.length) * height) }))
-        : LOGOS.map((_, i) => logoFlake(null, ((i + Math.random()) / LOGOS.length) * height));
+      // Spread the logos over the full height, each in a free spot.
+      const imgs = logos.length ? logos.map((l) => l.img) : LOGOS.map(() => null);
+      logos = [];
+      imgs.forEach((img, i) => {
+        let l = logoFlake(img, ((i + Math.random()) / imgs.length) * height);
+        for (let t = 0; t < 40 && !room(l.x, l.y, l.size, null); t++) {
+          l = logoFlake(img, Math.random() * height);
+        }
+        // On a very small screen there may be no free spot: wait above the top.
+        if (!room(l.x, l.y, l.size, null)) l.y = -l.size * 2 - i * l.size * 2;
+        logos.push(l);
+      });
       draw(0);
     };
 
@@ -154,7 +175,17 @@ export function Snow() {
       for (const l of logos) {
         l.y += l.speed * dt;
         l.angle += l.spin * dt;
-        if (l.y - l.size > height) Object.assign(l, logoFlake(l.img, -l.size));
+        if (l.y - l.size > height) {
+          // Come back in at the top, in a spot that has room. If no spot is
+          // free yet, wait above the screen and try again the next frame.
+          for (let t = 0; t < 12; t++) {
+            const next = logoFlake(l.img, -l.size);
+            if (room(next.x, next.y, next.size, l)) {
+              Object.assign(l, next);
+              break;
+            }
+          }
+        }
       }
       draw(now / 1000);
     };

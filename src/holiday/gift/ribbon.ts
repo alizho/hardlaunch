@@ -30,11 +30,23 @@ export class Ribbon {
   pleats: Float32Array | null = null;
   /** How far the edges curl to the face side, as a part of the width. */
   cup = 0;
+  /**
+   * Lie flat: the width is always level and square to the ribbon's direction,
+   * so a tail dragged to any side never twists over. Without it, the width
+   * follows the fixed hint.
+   */
+  flat = false;
+  /** Smoothing passes on the drawn centre line, so a bunched ribbon folds softly. */
+  smooth = 0;
   /** A soft shadow on the paper below the ribbon. */
   readonly contact: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   /** Where the contact shadow falls, from the ribbon, per unit of height above the paper. */
   contactOffset = new THREE.Vector3(0.6, 0, 0.8);
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  /** The centre line as drawn: the particles, smoothed if `smooth` is set. */
+  private readonly drawn: Float32Array;
+  /** The contact shadow line on the paper: x, z, half width and u for each particle. */
+  private readonly shade: Float32Array;
   private readonly widthHint: THREE.Vector3;
   private readonly width: number;
   private readonly geometry: THREE.BufferGeometry;
@@ -56,6 +68,8 @@ export class Ribbon {
   ) {
     this.count = points.length;
     this.pos = new Float32Array(this.count * 3);
+    this.drawn = new Float32Array(this.count * 3);
+    this.shade = new Float32Array(this.count * 4);
     this.prev = new Float32Array(this.count * 3);
     points.forEach((p, i) => {
       p.toArray(this.pos, i * 3);
@@ -241,24 +255,44 @@ export class Ribbon {
     const cUv = contact?.getAttribute("uv") as THREE.BufferAttribute | undefined;
     const cColor = contact?.getAttribute("color") as THREE.BufferAttribute | undefined;
 
+    // Draw a smoothed copy of the centre line. The ends stay where they are.
+    const d = this.drawn;
+    d.set(this.pos);
+    for (let pass = 0; pass < this.smooth; pass++) {
+      for (let i = 1; i < this.count - 1; i++) {
+        if (this.pins.has(i)) continue;
+        for (let c = 0; c < 3; c++) {
+          const k = i * 3 + c;
+          d[k] = d[k] * 0.5 + (d[k - 3] + d[k + 3]) * 0.25;
+        }
+      }
+    }
+    const at = (i: number, target: THREE.Vector3) => target.fromArray(d, i * 3);
+
     for (let i = 0; i < this.count; i++) {
-      this.point(i, p);
-      this.point(Math.max(0, i - 1), a);
-      this.point(Math.min(this.count - 1, i + 1), b);
+      at(i, p);
+      at(Math.max(0, i - 1), a);
+      at(Math.min(this.count - 1, i + 1), b);
       tangent.subVectors(b, a);
-      if (tangent.lengthSq() < 1e-10) tangent.set(1, 0, 0);
+      if (tangent.lengthSq() < 1e-10) tangent.copy(i > 0 ? last.clone().cross(UP_AXIS) : X_AXIS);
       tangent.normalize();
-      // The width lies along the hint, made square to the ribbon's direction.
-      if (this.sides) side.fromArray(this.sides, i * 3);
-      else side.copy(this.widthHint);
-      side.addScaledVector(tangent, -side.dot(tangent));
-      if (side.lengthSq() < 1e-6) side.copy(last);
+      if (this.flat) {
+        // Level and square to the direction: the face stays up.
+        side.crossVectors(UP_AXIS, tangent);
+        if (side.lengthSq() < 1e-6) side.copy(i > 0 ? last : this.widthHint);
+      } else {
+        // The width lies along the hint, made square to the ribbon's direction.
+        if (this.sides) side.fromArray(this.sides, i * 3);
+        else side.copy(this.widthHint);
+        side.addScaledVector(tangent, -side.dot(tangent));
+        if (side.lengthSq() < 1e-6) side.copy(last);
+      }
       side.normalize();
-      if (i > 0 && !this.sides && side.dot(last) < 0) side.negate();
+      if (i > 0 && !this.sides && !this.flat && side.dot(last) < 0) side.negate();
       last.copy(side);
       face.crossVectors(tangent, side).normalize();
 
-      if (i > 0) along += p.distanceTo(a.fromArray(this.pos, (i - 1) * 3));
+      if (i > 0) along += p.distanceTo(at(i - 1, a));
       const width = this.width * (this.widths ? this.widths[i] : 1);
       const pleat = this.pleats ? this.pleats[i] * this.width : 0;
       // A slanted cut at the free end, as on a real ribbon tail.
@@ -277,16 +311,53 @@ export class Ribbon {
         uv.setXY(i * C + j, u, v);
       }
 
-      if (cPos && cUv && cColor) {
+      if (cPos) {
         // Higher above the paper: the shadow falls further off, wider and fainter.
         const h = Math.max(0, p.y);
-        const spread = width * (0.62 + h * 0.9);
+        const k = i * 4;
+        q.copy(p).addScaledVector(this.contactOffset, h + this.width * 0.06);
+        const sh = this.shade;
+        sh[k] = q.x;
+        sh[k + 1] = q.z;
+        sh[k + 2] = Math.min(width * (0.62 + h * 0.9), this.width * 1.2);
+        sh[k + 3] = u;
+      }
+    }
+
+    if (cPos && cUv && cColor) {
+      // The shadow is flat on the paper. Make its line on the paper smooth,
+      // then give it a width square to that line, so it can never twist.
+      const sh = this.shade;
+      const n = this.count;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 1; i < n - 1; i++) {
+          for (const c of [0, 1]) {
+            const k = i * 4 + c;
+            sh[k] = sh[k] * 0.5 + (sh[k - 4] + sh[k + 4]) * 0.25;
+          }
+        }
+      }
+      let lx = 1;
+      let lz = 0;
+      for (let i = 0; i < n; i++) {
+        const a0 = Math.max(0, i - 1) * 4;
+        const b0 = Math.min(n - 1, i + 1) * 4;
+        let tx = sh[b0] - sh[a0];
+        let tz = sh[b0 + 1] - sh[a0 + 1];
+        const len = Math.hypot(tx, tz);
+        if (len > 1e-5) {
+          tx /= len;
+          tz /= len;
+          lx = -tz;
+          lz = tx;
+        }
+        const h = Math.max(0, this.drawn[i * 3 + 1]);
         const fade = Math.max(0, 1 - h / (this.width * 3));
+        const spread = sh[i * 4 + 2];
         for (let j = 0; j < 2; j++) {
           const s = j * 2 - 1;
-          q.copy(p).addScaledVector(this.contactOffset, h + this.width * 0.06).addScaledVector(side, s * spread);
-          cPos.setXYZ(i * 2 + j, q.x, 0.004, q.z);
-          cUv.setXY(i * 2 + j, u, j);
+          cPos.setXYZ(i * 2 + j, sh[i * 4] + lx * s * spread, 0.004, sh[i * 4 + 1] + lz * s * spread);
+          cUv.setXY(i * 2 + j, sh[i * 4 + 3], j);
           cColor.setXYZW(i * 2 + j, 1, 1, 1, fade * fade);
         }
       }
@@ -304,6 +375,9 @@ export class Ribbon {
     this.contact?.material.dispose();
   }
 }
+
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 export type CollisionBox = {
   center: THREE.Vector3;
