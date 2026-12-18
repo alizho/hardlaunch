@@ -1,0 +1,574 @@
+/* holiday.hardlaunch.company. Tokens from brand.hardlaunch.company. */
+
+@font-face {
+  font-family: "Hardlaunch";
+  src: url("/fonts/Hardlaunch-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Allo";
+  src: url("/fonts/AlloVariable.woff2") format("woff2-variations"), url("/fonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --brand: #00afff;
+  --paper: #fafff6;
+  --blue-100: #e6f7ff;
+  --blue-200: #abe5ff;
+  --blue-300: #81d7ff;
+  --blue-500: #0086c4;
+  --blue-600: #006c9d;
+  --pink-400: #ff98ec;
+  --pill-fill: #82d7ff;
+  --pill-ink: #0089c8;
+  --radius: 10px;
+  --radius-lg: 20px;
+  --font-display: "Hardlaunch", "Allo", system-ui, sans-serif;
+  --font-sans: "Allo", system-ui, sans-serif;
+  --font-mono: "Repro Mono Screen", ui-monospace, monospace;
+  --ease-pop: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.2, 1);
+}
+
+html.is-wrapped,
+html.is-wrapped body {
+  overflow: hidden;
+}
+
+/* ---------- Shared brand parts ---------- */
+
+.hl-button {
+  --button-fill: #00adff;
+  --button-ink: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.366em 0.6em 0.36em;
+  border: 0;
+  border-radius: 0.523em;
+  background: var(--button-fill);
+  color: var(--button-ink);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow:
+    inset -0.395em 0.419em 0.693em #ffffffbd,
+    inset 0 0.099em 0.099em #00000040,
+    inset 0 -0.052em 0.38em #00000040;
+  transition: transform 0.34s var(--ease-spring), filter 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.hl-button-white {
+  --button-fill: #fff;
+  --button-ink: #00afff;
+}
+.hl-button:hover {
+  filter: brightness(1.04) saturate(1.05);
+}
+.hl-button:active {
+  transform: scale(0.96);
+  transition: transform 0.12s var(--ease-out);
+}
+.hl-button:focus-visible {
+  outline: 2px solid var(--button-fill);
+  outline-offset: 3px;
+}
+.hl-button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.dotted {
+  border: 2px dotted var(--brand);
+  border-radius: var(--radius-lg);
+}
+
+/* ---------- Page under the wrapping ---------- */
+
+.holiday {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 0 20px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-sans);
+  color: var(--brand);
+  letter-spacing: -0.02em;
+}
+
+/* One sky from the top of the page: a fine grain over the whole blue, then a
+   halftone fade to white behind the top of the form. It is all CSS, so the
+   pattern lines up with the top edge on every screen size. */
+.holiday-top {
+  --fade: clamp(260px, 30vw, 420px);
+  position: relative;
+  z-index: -1;
+  align-self: stretch;
+  margin: 0 -20px;
+  padding: 0 20px clamp(150px, 18vw, 220px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.holiday-top::before,
+.holiday-top::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 calc(-1 * var(--fade));
+  pointer-events: none;
+}
+.holiday-top::before {
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.07) 0 0.6px, transparent 1px) 0 0 / 3px 3px,
+    linear-gradient(
+      to bottom,
+      #55aef8 0,
+      #55aef8 calc(100% - var(--fade) * 1.6),
+      #8ac8fb calc(100% - var(--fade) * 0.75),
+      #fff calc(100% - var(--fade) * 0.12)
+    );
+}
+/* Halftone: three sizes of white dots, each fading in lower down, so the
+   dots seem to grow as the sky turns white. */
+.holiday-top::after {
+  background:
+    radial-gradient(circle, #fff 0 1px, transparent 1.4px) 0 0 / 6px 6px,
+    radial-gradient(circle, #fff 0 1.8px, transparent 2.2px) 3px 3px / 6px 6px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - var(--fade) * 1.6),
+    rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.9),
+    #000 calc(100% - var(--fade) * 0.3)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - var(--fade) * 1.6),
+    rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.9),
+    #000 calc(100% - var(--fade) * 0.3)
+  );
+  opacity: 0.85;
+}
+
+.holiday-header {
+  padding-top: clamp(20px, 4vh, 40px);
+}
+.holiday-header a {
+  position: relative;
+  display: block;
+}
+.holiday-header img {
+  display: block;
+  width: clamp(150px, 16vw, 220px);
+  height: auto;
+}
+/* Snow on the top edges of the wordmark outline. Its box is the wordmark's
+   box (264 x 112.54) plus 4 units at the sides and 8 at the top. */
+.holiday-header .holiday-snowcap {
+  position: absolute;
+  left: calc(-4 / 264 * 100%);
+  top: calc(-8 / 112.54 * 100%);
+  width: calc(272 / 264 * 100%);
+  height: calc(120.54 / 112.54 * 100%);
+  pointer-events: none;
+}
+
+/* Snow that falls behind the page, in a loop. */
+.holiday-snow {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.holiday-intro {
+  margin-top: clamp(28px, 6vh, 64px);
+  max-width: 760px;
+  text-align: center;
+  color: #fff;
+}
+
+.holiday-title {
+  margin-top: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(42px, 7vw, 96px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 18px rgb(255 255 255 / 0.55),
+    0 3px 8px rgb(0 90 140 / 0.22);
+}
+
+/* On a phone the title fills the width. */
+@media (max-width: 600px) {
+  .holiday-title {
+    font-size: clamp(52px, 16vw, 96px);
+  }
+}
+
+.holiday-lede {
+  margin: 18px auto 0;
+  max-width: 44ch;
+  font-size: clamp(17px, 1.6vw, 20px);
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: pretty;
+  text-shadow: 0 0.26rem 0.61rem rgba(0, 0, 0, 0.18);
+}
+
+/* The heart at the end of the lede. See BlueHeart.tsx. */
+.holiday-heart {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.3em;
+  margin-left: 0.05em;
+  vertical-align: -0.3em;
+  overflow: visible;
+  filter: drop-shadow(0 0.1em 0.14em rgb(0 60 110 / 0.28));
+}
+
+/* ---------- Form card ---------- */
+
+.claim-card {
+  width: min(100%, 520px);
+  margin-top: calc(-1 * clamp(110px, 13vw, 160px));
+  padding: clamp(22px, 4vw, 34px);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  box-shadow: 0 24px 60px -24px rgb(0 108 157 / 0.35);
+}
+
+/* Email and phone side by side, stacked on a narrow screen. */
+.claim-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 14px;
+}
+@media (max-width: 520px) {
+  .claim-row {
+    grid-template-columns: 1fr;
+  }
+}
+.claim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.claim-label {
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--blue-600);
+}
+
+.claim-input {
+  width: 100%;
+  padding: 13px 14px;
+  border: 2px solid var(--blue-200);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--blue-600);
+  font: 500 17px/1.3 var(--font-sans);
+  letter-spacing: -0.02em;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.claim-input::placeholder {
+  color: #4e9cc2;
+  opacity: 0.6;
+}
+.claim-input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgb(0 175 255 / 0.15);
+}
+.claim-input[aria-invalid="true"],
+.claim-sizes[aria-invalid="true"] .size-pill span {
+  border-color: var(--pink-400);
+}
+.claim-textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+.claim-sizes legend {
+  /* A legend is not a flex item, so the fieldset gap does not apply to it. */
+  margin-bottom: 8px;
+}
+.size-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.size-pill {
+  position: relative;
+}
+.size-pill input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+}
+.size-pill span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--blue-100);
+  color: var(--pill-ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  text-transform: uppercase;
+  box-shadow:
+    inset -0.4em 0.42em 0.7em #ffffffbd,
+    inset 0 0.1em 0.1em #0000001f,
+    inset 0 -0.05em 0.38em #00000026;
+  transition: transform 0.34s var(--ease-spring), background-color 0.16s ease, color 0.16s ease;
+}
+.size-pill input:checked + span {
+  background: var(--brand);
+  color: #fff;
+  box-shadow:
+    inset -0.4em 0.42em 0.7em #ffffffbd,
+    inset 0 0.1em 0.1em #00000040,
+    inset 0 -0.05em 0.38em #00000040;
+}
+.size-pill:active span {
+  transform: scale(0.94);
+  transition-duration: 0.12s;
+}
+.size-pill input:focus-visible + span {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.claim-error {
+  color: var(--blue-600);
+  font-size: 15px;
+  line-height: 1.3;
+}
+.claim-error::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--pink-400);
+  vertical-align: 1px;
+}
+
+.claim-submit {
+  align-self: stretch;
+  width: auto;
+  min-width: 0;
+  padding: 0.9em 0.6em 0.86em;
+  font-size: 17px;
+  border-radius: 12px;
+}
+
+.claim-done {
+  align-items: center;
+  text-align: center;
+  padding-block: 44px;
+}
+.claim-done-icon {
+  width: 96px;
+  height: auto;
+  animation: pop-in 0.6s var(--ease-pop) both;
+}
+.claim-done-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(34px, 5vw, 48px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.claim-done-text {
+  max-width: 28ch;
+  color: var(--blue-600);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.holiday-footer {
+  margin-top: auto;
+  padding-top: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+.holiday-mark {
+  width: 34px;
+  height: 16px;
+  background: var(--brand);
+  -webkit-mask: url("/holiday/hl-mark.svg") center / contain no-repeat;
+  mask: url("/holiday/hl-mark.svg") center / contain no-repeat;
+}
+
+/* Page content rises in once the wrapping starts to come off. */
+.holiday-header,
+.holiday-intro,
+.claim-card {
+  transition:
+    opacity 0.7s var(--ease-out),
+    transform 0.9s var(--ease-pop);
+}
+.holiday[data-opened="false"] :is(.holiday-header, .holiday-intro, .claim-card) {
+  opacity: 0;
+  transform: translateY(40px) scale(0.98);
+}
+.holiday[data-opened="true"] .holiday-intro {
+  transition-delay: 0.08s;
+}
+.holiday[data-opened="true"] .claim-card {
+  transition-delay: 0.16s;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+}
+
+/* ---------- The present (3D) ---------- */
+
+.present {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: radial-gradient(ellipse 70% 62% at 48% 52%, #3a9ef7 0%, #4fa9f8 38%, #6cb8f9 72%, #95cdfb 100%);
+  transition: opacity 0.9s var(--ease-in-out);
+}
+
+/* Once the bow lets go, the page below shows where the paper folds away. */
+.present:not([data-phase="wrapped"]) {
+  background: transparent;
+}
+
+.present[data-phase="fading"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.present-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.present[data-ready] .present-canvas {
+  opacity: 1;
+}
+
+/* "Pull me": a small tag past the left tail's end. Present.tsx moves it. */
+.present-cue {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.present-cue[data-hidden] {
+  opacity: 0;
+}
+.present-cue-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  translate: -50% -50%;
+  padding: 7px 12px 7px 9px;
+  border-radius: 999px;
+  background: #fff;
+  color: #00afff;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow:
+    0 6px 16px rgb(0 74 122 / 0.25),
+    inset 0 -2px 0 rgb(0 120 200 / 0.12);
+  animation:
+    hint-in 0.7s var(--ease-pop) 1.2s both,
+    cue-nudge 1.4s ease-in-out 2s infinite;
+}
+.present-cue-arrow {
+  flex: none;
+  rotate: var(--angle, 0rad);
+}
+@keyframes cue-nudge {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  45% {
+    transform: translate(calc(var(--dx, 1) * 9px), calc(var(--dy, 0) * 9px));
+  }
+}
+
+.present:not([data-phase="wrapped"]) .present-cue {
+  opacity: 0;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .present,
+  .present * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .present[data-phase="fading"] {
+    transition: opacity 0.3s ease !important;
+  }
+  .holiday :is(.holiday-header, .holiday-intro, .claim-card) {
+    transform: none !important;
+    transition: opacity 0.3s ease !important;
+  }
+}

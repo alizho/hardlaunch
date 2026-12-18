@@ -118,12 +118,15 @@ body,
   cursor: -webkit-image-set(url("/assets/cursors/arrow.png") 1x, url("/assets/cursors/arrow@2x.png") 2x) 4 4, auto;
 }
 
-a {
+a,
+button,
+[data-cursor="point"] {
   cursor: url("/assets/cursors/point.png") 16 3, pointer;
   cursor: -webkit-image-set(url("/assets/cursors/point.png") 1x, url("/assets/cursors/point@2x.png") 2x) 16 3, pointer;
 }
 
-.balloon {
+.balloon,
+[data-grab="true"] {
   cursor: url("/assets/cursors/open.png") 20 24, grab;
   cursor: -webkit-image-set(url("/assets/cursors/open.png") 1x, url("/assets/cursors/open@2x.png") 2x) 20 24, grab;
 }
