@@ -2,13 +2,89 @@ import { useEffect, useRef, type RefObject } from "react";
 import { BalloonWorld, type Body } from "../lib/balloons";
 import { balloons } from "../lib/companies";
 import { INTRO, introAssetsReady, isIntroPending, pop } from "../lib/intro";
+import type { Point } from "../data/content";
+import { BALLOON_DEFAULT } from "./Logo";
+import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
 
 const FIGMA_WIDTH = 1728;
-const MAX_RISE_DELAY = 0.22; // seconds between the first and last balloon leaving
-const PHONE_MAX_RISE_DELAY = 0.08;
-const PHONE_RISE_RATE = 1.4; // how much faster the balloons rise on phones
-const PHONE_LOGO_COLUMN = 156; // half-width of the path the centered logo rises through
-const PHONE_BELOW_LOGO_DELAY = 0.45; // seconds
+// The intro ring around the logo, as half-width and half-height in design px.
+const RING: Point = [420, 250];
+const PHONE_RING: Point = [185, 265];
+// Space between the content and the oval the balloons circle on, each side, in design px.
+const ORBIT_PADDING = { x: 220, y: 150 };
+const PHONE_ORBIT_PADDING = { x: 60, y: 130 };
+const RING_EDGE = 70; // space the ring keeps from the edges of the screen
+const RING_STAGGER = 0.88; // every other balloon sits this much closer to the logo
+const RING_LOGO_GAP = 6; // space a balloon keeps from the logo at the start
+// How far scattered balloons can start from the logo's center, as the half-width
+// and half-height of an oval in design px. Smaller keeps them closer in.
+const SCATTER_REACH: Point = [560, 350];
+const PHONE_SCATTER_REACH: Point = [195, 300];
+const SCATTER_EDGE = 16; // space scattered balloons keep from the edges of the screen
+const SCATTER_LOGO_GAP = 60; // space scattered balloons keep from the logo
+const SCATTER_TRIES = 120;
+// Scrolling this far down, as a share of the screen's height, lets the balloons
+// go to float up. Scrolling back above it sets them circling again.
+const FLOAT_AFTER = 0.04;
+
+// Points spaced evenly by distance around an ellipse, starting half a step past
+// its right edge so the top and bottom halves get the same number.
+function ringSpots(count: number, rx: number, ry: number): Point[] {
+  const SAMPLES = 720;
+  const at = (i: number): Point => {
+    const angle = (i / SAMPLES) * 2 * Math.PI;
+    return [Math.cos(angle) * rx, Math.sin(angle) * ry];
+  };
+  const lengths = [0];
+  for (let i = 1; i <= SAMPLES; i++) {
+    const [ax, ay] = at(i - 1);
+    const [bx, by] = at(i);
+    lengths[i] = lengths[i - 1] + Math.hypot(bx - ax, by - ay);
+  }
+  return Array.from({ length: count }, (_, k) => {
+    const distance = ((k + 0.5) / count) * lengths[SAMPLES];
+    const [x, y] = at(lengths.findIndex((length) => length >= distance));
+    const depth = k % 2 ? RING_STAGGER : 1;
+    return [x * depth, y * depth];
+  });
+}
+
+// Random spots in an oval around the logo. Each balloon tries several and keeps
+// the one farthest from the balloons already placed, so they don't clump.
+function scatterAroundLogo(
+  bodies: Body[],
+  width: number,
+  height: number,
+  logo: Point,
+  logoSize: Point,
+  [reachX, reachY]: Point,
+) {
+  const placed: Body[] = [];
+  for (const b of bodies) {
+    const clearX = logoSize[0] / 2 + b.r + SCATTER_LOGO_GAP;
+    const clearY = logoSize[1] / 2 + b.r + SCATTER_LOGO_GAP;
+    const inset = b.r + SCATTER_EDGE;
+    let bestGap = -Infinity;
+    let found = 0;
+    for (let attempt = 0; found < SCATTER_TRIES && attempt < SCATTER_TRIES * 50; attempt++) {
+      const dx = (Math.random() * 2 - 1) * reachX;
+      const dy = (Math.random() * 2 - 1) * reachY;
+      const x = logo[0] + dx;
+      const y = logo[1] + dy;
+      if ((dx / reachX) ** 2 + (dy / reachY) ** 2 > 1) continue;
+      if (x < inset || x > width - inset || y < inset || y > height - inset) continue;
+      if (Math.abs(dx) < clearX && Math.abs(dy) < clearY) continue;
+      found++;
+      const gap = Math.min(Infinity, ...placed.map((p) => Math.hypot(x - p.x, y - p.y) - p.r - b.r));
+      if (gap > bestGap) {
+        bestGap = gap;
+        b.x = x;
+        b.y = y;
+      }
+    }
+    placed.push(b);
+  }
+}
 
 type Props = {
   heroRef: RefObject<HTMLElement | null>;
@@ -31,6 +107,8 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     const balloonScale = () =>
       parseFloat(getComputedStyle(hero).getPropertyValue("--balloon-scale")) || 1;
 
+    const content = hero.querySelector<HTMLElement>(".hero-content");
+
     // The logo is fixed and shrinks on scroll, so the collider has to follow it.
     const syncLogo = () => {
       const unit = world.unit;
@@ -43,6 +121,18 @@ export function BalloonField({ heroRef, logoRef }: Props) {
         w: logoRect.width / unit,
         h,
         r: h * 0.3,
+      };
+      // The orbit circles the logo, buttons, and tagline as one block.
+      const contentRect = content?.getBoundingClientRect();
+      const top = logoRect.top;
+      const bottom = Math.max(logoRect.bottom, contentRect?.bottom ?? 0);
+      const left = Math.min(logoRect.left, contentRect?.left ?? Infinity);
+      const right = Math.max(logoRect.right, contentRect?.right ?? -Infinity);
+      world.content = {
+        x: (left - heroRect.left) / unit,
+        y: (top - heroRect.top) / unit,
+        w: (right - left) / unit,
+        h: (bottom - top) / unit,
       };
     };
 
@@ -63,6 +153,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     measure();
     const scale = balloonScale();
     const phone = scale < 1;
+    world.orbitPadding = phone ? PHONE_ORBIT_PADDING : ORBIT_PADDING;
     const yScale = phone ? 0.6 : 1;
     balloons.forEach((def, i) => {
       const el = elements.current[i];
@@ -86,27 +177,37 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       world.add(body);
     });
 
-    // Intro: scatter the balloons around the centered logo.
+    // Intro: space the balloons evenly around the centered logo, keeping each
+    // company's `scatter` as its place in the order around the ring.
     const intro = isIntroPending();
-    const homes = world.bodies.map((b) => ({ x: b.x, y: b.y }));
-    const riseDelays: number[] = [];
     if (intro) {
       const { w, x } = world.logo;
       const offsets = balloons.map((def) => (phone ? def.scatterPhone : def.scatter));
       const centerY = (window.innerHeight / 2 - hero.getBoundingClientRect().top) / world.unit;
-      const heights = offsets.map(([, dy]) => dy);
-      const top = Math.min(...heights);
-      const span = Math.max(...heights) - top;
-      world.bodies.forEach((b, i) => {
-        const [dx, dy] = offsets[i];
+      const [ringX, ringY] = phone ? PHONE_RING : RING;
+      const spots = ringSpots(
+        world.bodies.length,
+        Math.min(ringX, world.width / 2 - RING_EDGE),
+        Math.min(ringY, centerY - RING_EDGE),
+      );
+      const clockwise = (i: number) => (Math.atan2(offsets[i][1], offsets[i][0]) + 2 * Math.PI) % (2 * Math.PI);
+      const order = world.bodies.map((_, i) => i).sort((a, c) => clockwise(a) - clockwise(c));
+      order.forEach((bodyIndex, slot) => {
+        const b = world.bodies[bodyIndex];
+        let [dx, dy] = spots[slot];
+        // Phones have a narrower ring than the logo, so anything behind it moves to its side.
+        const clearX = w / 2 + b.r + RING_LOGO_GAP;
+        if (Math.abs(dx) < clearX && Math.abs(dy) < world.logo.h / 2 + b.r + RING_LOGO_GAP) {
+          dx = Math.sign(dx) * clearX;
+        }
         b.x = x + w / 2 + dx;
         b.y = centerY + dy;
         b.rot = Math.sin(b.phase * 3) * 14;
-        // The highest balloons leave first, so nothing rises into one still waiting.
-        riseDelays[i] = ((dy - top) / span) * (phone ? PHONE_MAX_RISE_DELAY : MAX_RISE_DELAY);
-        // On phones, balloons directly below the logo wait for it to lift out of their way.
-        if (phone && dy > 0 && Math.abs(dx) < PHONE_LOGO_COLUMN) riseDelays[i] = PHONE_BELOW_LOGO_DELAY;
       });
+      if (INTRO.balloonStart === "scattered") {
+        const reach = phone ? PHONE_SCATTER_REACH : SCATTER_REACH;
+        scatterAroundLogo(world.bodies, world.width, centerY * 2, [x + w / 2, centerY], [w, world.logo.h], reach);
+      }
     }
 
     world.render();
@@ -171,17 +272,19 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     // Only simulate while the hero is on screen.
     let raf = 0;
     let holding = intro; // Stay pinned around the logo until the intro lets go.
-    let last = performance.now();
+    // Frame times are only ever compared with each other: the clock behind
+    // them isn't guaranteed to agree with performance.now().
+    let last = 0; // 0 until the first frame after starting
     const frame = (now: number) => {
       syncLogo();
-      world.step((now - last) / 1000);
+      if (last) world.step((now - last) / 1000);
       last = now;
       world.render();
       raf = requestAnimationFrame(frame);
     };
     const start = () => {
       if (raf || holding) return;
-      last = performance.now();
+      last = 0;
       raf = requestAnimationFrame(frame);
     };
     const stop = () => {
@@ -194,6 +297,20 @@ export function BalloonField({ heroRef, logoRef }: Props) {
     });
     visibility.observe(hero);
 
+    // The balloons circle while the page is at the top. Scrolling down lets
+    // them go, to float up as the hero leaves, and scrolling back to the top
+    // gathers them into the ring again.
+    const syncToScroll = () => {
+      if (holding || BALLOON_DEFAULT !== "orbit") return;
+      const away = window.scrollY > window.innerHeight * FLOAT_AFTER;
+      if (away && world.orbiting) world.stopOrbit();
+      else if (!away && !world.orbiting) world.startOrbit();
+    };
+    window.addEventListener("scroll", syncToScroll, { passive: true });
+
+    // No intro to wait for (it only plays once per load), so start now.
+    syncToScroll();
+
     let cancelled = false;
     let releaseTimer = 0;
     const pops: Animation[] = [];
@@ -202,15 +319,23 @@ export function BalloonField({ heroRef, logoRef }: Props) {
         if (cancelled) return;
         elements.current.forEach((el, i) => {
           const img = el?.querySelector("img");
-          if (img) pops.push(pop(img, INTRO.balloonPop + i * INTRO.balloonStagger, 0.5, 640));
+          if (img) pops.push(pop(img, INTRO.balloonPop + i * INTRO.balloonStagger, 0.5, 640, undefined, false));
         });
         releaseTimer = window.setTimeout(() => {
           holding = false;
-          world.bodies.forEach((b, i) =>
-            world.launch(b, homes[i].x, homes[i].y, riseDelays[i], phone ? PHONE_RISE_RATE : 1),
-          );
+          if (BALLOON_DEFAULT === "orbit") {
+            // They swing out from where they are into the ring around the content.
+            syncToScroll();
+          } else {
+            // They all leave together and float straight up from where they are.
+            const spots = world.settleStraightUp();
+            for (const b of world.bodies) {
+              const spot = spots.get(b)!;
+              world.launch(b, spot.x, spot.y, INTRO.balloonFloat / 1000);
+            }
+          }
           start();
-        }, phone ? INTRO.phoneBalloonRise : INTRO.lift);
+        }, INTRO.lift);
       });
     }
 
@@ -221,6 +346,7 @@ export function BalloonField({ heroRef, logoRef }: Props) {
       stop();
       visibility.disconnect();
       resizeObserver.disconnect();
+      window.removeEventListener("scroll", syncToScroll);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -238,6 +364,8 @@ export function BalloonField({ heroRef, logoRef }: Props) {
             elements.current[i] = el;
           }}
           className="balloon"
+          onPointerEnter={onHoverSfx}
+          onPointerLeave={onHoverOffSfx}
           style={{
             width: `calc(${def.w / 10}rem * var(--balloon-scale))`,
             height: `calc(${def.h / 10}rem * var(--balloon-scale))`,
