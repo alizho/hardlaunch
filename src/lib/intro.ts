@@ -16,7 +16,6 @@ export const INTRO = {
   // 2. The logo settles above the tagline while the balloons fly up off the screen.
   lift: 1250,
   liftDuration: 1600,
-  balloonExitStagger: 18, // between balloons, in a random order; the feel of the flight is in lib/balloons.ts
   // The white gradient rises from below, a little ahead of the logo.
   white: 1600,
   whiteDuration: 1500,
@@ -61,7 +60,10 @@ function buildBounceEasing(bounceSwings: number = INTRO.bounceSwings) {
 
 const BOUNCE_EASING = buildBounceEasing();
 const SOCIALS_EASING = buildBounceEasing(INTRO.socialsBounceSwings);
-const LIFT_EASING = "cubic-bezier(0.45, 0, 0.2, 1)";
+// The logo's lift to its place. Exported so the lead balloons (BalloonField.tsx)
+// can rise on the same curve.
+export const LIFT_CURVE: [number, number, number, number] = [0.45, 0, 0.2, 1];
+const LIFT_EASING = `cubic-bezier(${LIFT_CURVE.join(", ")})`;
 // Out-circ: quick off the mark, then a long, soft settle.
 const WHITE_EASING = "cubic-bezier(0, 0.55, 0.45, 1)";
 const ASSET_TIMEOUT = 1500;
@@ -197,8 +199,10 @@ export function playIntro() {
       ),
     );
 
-    // The white rises from below the fold over the blue.
-    for (const white of find(".hero-white")) {
+    // The white rises from below the fold over the blue. The cloud bank along
+    // the hero's bottom (.front-clouds) comes with it: on a short hero it would
+    // otherwise sit in the opening blue.
+    for (const white of find(".hero-white, .front-clouds")) {
       running.push(
         white.animate(
           { translate: [`0 ${window.innerHeight}px`, "0 0"] },
@@ -207,7 +211,8 @@ export function playIntro() {
       );
     }
 
-    for (const tagline of find(".tagline")) {
+    // The tagline under the cards (.tagline-below) has its own reveal on scroll.
+    for (const tagline of find(".tagline:not(.tagline-below)")) {
       running.push(
         tagline.animate(
           { opacity: [0, 1], filter: [`blur(${FADE_BLUR})`, "blur(0)"] },

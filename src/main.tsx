@@ -11,7 +11,8 @@ for (const name of new URLSearchParams(location.search).get("off")?.match(/[a-z]
   document.documentElement.classList.add(`off-${name}`);
 }
 
-prepareIntro();
+// The intro plays on the home page only; the blog and about pages open as they are.
+if (location.pathname === "/") prepareIntro();
 initRiso();
 
 createRoot(document.getElementById("root")!).render(

@@ -1,7 +1,8 @@
-import { useLayoutEffect, type MouseEvent, type RefObject } from "react";
+import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { useFollow } from "../lib/useFollow";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
 import { shineLogo } from "../lib/shine";
+import { navigate } from "../lib/route";
 
 // What the balloons do once the intro lets them go:
 //   "orbit": they circle the logo and text at the top of the page, float up
@@ -17,7 +18,17 @@ const PHONE = { start: 7.5, end: 1.2, scale: 0.56, distance: 16 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export function Logo({ logoRef }: { logoRef: RefObject<HTMLHeadingElement | null> }) {
+// `compact`: the blog and about pages, where the logo stays tucked into the
+// top and a click goes home.
+export function Logo({
+  logoRef: givenRef,
+  compact = false,
+}: {
+  logoRef?: RefObject<HTMLHeadingElement | null>;
+  compact?: boolean;
+}) {
+  const ownRef = useRef<HTMLHeadingElement>(null);
+  const logoRef = givenRef ?? ownRef;
   const { hitRef, targetRef } = useFollow<HTMLAnchorElement, HTMLSpanElement>(0.5);
 
   useLayoutEffect(() => {
@@ -30,7 +41,7 @@ export function Logo({ logoRef }: { logoRef: RefObject<HTMLHeadingElement | null
       frame = 0;
       const config = phone.matches ? PHONE : DESKTOP;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const linear = Math.min(1, Math.max(0, window.scrollY / (config.distance * rem)));
+      const linear = compact ? 1 : Math.min(1, Math.max(0, window.scrollY / (config.distance * rem)));
       const eased = linear * linear * (3 - 2 * linear);
       const y = lerp(config.start, config.end, eased) * rem;
       const scale = lerp(1, config.scale, eased);
@@ -48,12 +59,13 @@ export function Logo({ logoRef }: { logoRef: RefObject<HTMLHeadingElement | null
       window.removeEventListener("scroll", request);
       window.removeEventListener("resize", request);
     };
-  }, [logoRef]);
+  }, [logoRef, compact]);
 
   // A click goes back to the top of the page, and light crosses the logo
   // (see lib/shine.ts).
   const onClick = (e: MouseEvent) => {
     e.preventDefault();
+    if (compact) return navigate("/");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
     shineLogo();
@@ -62,8 +74,8 @@ export function Logo({ logoRef }: { logoRef: RefObject<HTMLHeadingElement | null
   return (
     <h1 className="site-logo" ref={logoRef}>
       <a
-        href="#top"
-        aria-label="Hard Launch, back to top"
+        href={compact ? "/" : "#top"}
+        aria-label={compact ? "Hard Launch, home" : "Hard Launch, back to top"}
         ref={hitRef}
         onClick={onClick}
         onPointerEnter={onHoverSfx}

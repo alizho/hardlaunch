@@ -74,7 +74,16 @@ const metis: Thumbnail = {
   tag: { bg: "#d3f5c0", fg: "#296d07" },
   border: "#c4efb0",
   durationMs: 6500,
-  slides: [{ kind: "image", src: "/assets/media/metis.png", caption: "Launch" }, ...placeholders(2, 3, 3)],
+  slides: placeholders(1, 3, 3),
+};
+
+const flora: Thumbnail = {
+  name: "Flora",
+  year: "2025",
+  tag: { bg: "#ececec", fg: "#3d3d3d" },
+  border: "#d9d9d9",
+  durationMs: 6000,
+  slides: [{ kind: "image", src: "/assets/media/flora.png", caption: "Launch" }, ...placeholders(2, 3, 3)],
 };
 
 const osmosis: Thumbnail = {
@@ -108,11 +117,15 @@ export const gridThumbnails: Thumbnail[] = [ghost, eigen, tomo, metis, osmosis, 
 //
 // Where each component sits, in design px (rem x 10) on the 1728-wide frame:
 //   x: from the centre of the page to the component's left edge
-//   y: from the top of the thumbnail area (--grid-top) to the component's top
+//   y: from the top of the thumbnail area (--grid-top) to the component's middle,
+//      so the cards in a row share one y and sit centred on it
 //   width: the component's width; its height follows from its frame
 //   z: stacking, higher is in front
 // offsetMs delays a component's first change, so they don't all switch at once.
-export type MediaKind = "video" | "zine" | "site" | "merch";
+// Each row keeps one even gap (50) between its cards: the top row's middle card
+// sits on the centre line, and the bottom row is centred as a pair. Moving or
+// resizing one card means moving its neighbours to keep the gaps.
+export type MediaKind = "video" | "zine" | "site" | "merch" | "polaroid" | "placeholder";
 
 export type MediaExample = Pick<Thumbnail, "name" | "year" | "tag"> & { slide: Slide };
 
@@ -137,13 +150,17 @@ const example = (company: Thumbnail, slide: Slide): MediaExample => ({
 const placeholder = (company: Thumbnail, label: string): MediaExample =>
   example(company, { kind: "placeholder", label, caption: label });
 
+// Desktop: two rows, centred on the page; the left edge lines up with the
+// directory's grid (.launches-table). Site, video and zine along the top;
+// merch and a second video under them. x and y are each card's top-left in
+// design px from the centre of the page (phones ignore them, see styles.css).
 export const mediaShowcase: MediaComponent[] = [
   {
     kind: "video",
-    x: -440,
-    y: 10,
-    width: 380,
-    z: 2,
+    x: -180,
+    y: 143,
+    width: 345,
+    z: 3,
     durationMs: 7000,
     offsetMs: 0,
     examples: [
@@ -154,8 +171,8 @@ export const mediaShowcase: MediaComponent[] = [
   },
   {
     kind: "zine",
-    x: 80,
-    y: 50,
+    x: 235,
+    y: 143,
     width: 345,
     z: 1,
     durationMs: 8000,
@@ -168,10 +185,10 @@ export const mediaShowcase: MediaComponent[] = [
   },
   {
     kind: "site",
-    x: 0,
-    y: 265,
-    width: 370,
-    z: 3,
+    x: -580,
+    y: 143,
+    width: 330,
+    z: 2,
     durationMs: 7500,
     offsetMs: 1300,
     examples: [
@@ -180,18 +197,34 @@ export const mediaShowcase: MediaComponent[] = [
       placeholder(metis, "Site 3"),
     ],
   },
+  // A rounded polaroid: the photo set into a white card, the label on its chin.
   {
-    kind: "merch",
-    x: -350,
-    y: 315,
-    width: 290,
+    kind: "polaroid",
+    x: -362,
+    y: 465,
+    width: 330,
     z: 2,
     durationMs: 8500,
     offsetMs: 3900,
     examples: [
-      example(metis, { kind: "image", src: "/assets/media/metis.png", caption: "Merch" }),
-      placeholder(ghost, "Merch 2"),
-      placeholder(tomo, "Merch 3"),
+      example(flora, { kind: "image", src: "/assets/media/flora.png", caption: "Photo" }),
+      placeholder(ghost, "Photo 2"),
+      placeholder(tomo, "Photo 3"),
+    ],
+  },
+  // A second video, with its own examples.
+  {
+    kind: "video",
+    x: 18,
+    y: 465,
+    width: 345,
+    z: 1,
+    durationMs: 7800,
+    offsetMs: 2000,
+    examples: [
+      example(ghost, { kind: "image", src: "/assets/media/ghost.png", caption: "Launch video" }),
+      placeholder(metis, "Video 2"),
+      placeholder(tomo, "Video 3"),
     ],
   },
 ];

@@ -16,9 +16,15 @@ export type Body = {
   scale?: number; // a little depth while orbiting; 1 otherwise
   el: HTMLElement;
   escape?: number; // intro exit: the world time it lets go and flies up off the screen
+  // Out of sight under the clouds: others pass through it, so none is knocked
+  // into view early or held back. Set until its top reaches `surface`.
+  hidden?: boolean;
+  surface?: number;
+  // Taken out of the sky (see `afloat`): not simulated or drawn until needed.
+  parked?: boolean;
   escapeRot?: number; // the tilt it had when it let go, which the flight's tilt eases out of
   risen?: number; // how far it has risen since it let go, in units
-  launch?: { fromX: number; fromY: number; fromRot: number; x: number; y: number; start: number; duration: number; speed?: number; cruise?: number }; // intro: floating to this spot, or with `speed`, straight up at that pace, slowing to `cruise`
+  launch?: { fromX: number; fromY: number; fromRot: number; x: number; y: number; start: number; duration: number; speed?: number; cruise?: number; lead?: Lead; rolling?: boolean }; // intro: floating to this spot, or with `speed`, straight up at that pace, slowing to `cruise`
 };
 
 type Orbit = {
@@ -38,6 +44,21 @@ type OrbitPlan = {
   f: number; // its settled distance out, by layer
   along: number; // its settled offset ahead or behind, in radians
   depth: number; // its settled scale, for depth
+};
+
+// A balloon that rises with the logo: it speeds up on the logo's lift
+// (`distance` units over `duration` seconds on the cubic-bezier `curve`) to
+// that curve's top speed, then coasts down from there to its cruise instead
+// of stopping, with half the extra speed gone after `settle` seconds. `release` (0-1] runs the curve that much
+// quicker and shorter, so it tops out sooner, at that share of the logo's top
+// speed, with the same speed-up. Its speed-up eases to nothing at the top and
+// the slowing eases in from nothing, so the turn has no jolt.
+export type Lead = {
+  distance: number;
+  duration: number;
+  curve: [number, number, number, number];
+  release: number;
+  settle: number;
 };
 
 export type Rect = { x: number; y: number; w: number; h: number; r: number };
@@ -70,14 +91,14 @@ const SWAY_REACH = 0.24; // how far a balloon swings, relative to its radius
 const DURATION_SPREAD = 0.05; // balloons take up to this fraction longer or shorter
 const REST_GAP = 6; // space between balloons when they settle at the top
 // The intro exit: each balloon lets go and rises with the intro float's gentle
-// sway. It eases up to ESCAPE_SPEED from standstill, then slows over
-// ESCAPE_SETTLE to the slower CRUISE_SPEED, which it keeps. Once it's off the
-// top of the screen it goes back under the clouds and rises again at
-// CRUISE_SPEED (see `recycle`), so the sky never empties.
-const ESCAPE_SPEED = 200; // units/s, the pace it lets go at
-const CRUISE_SPEED = 85; // units/s, the pace it settles into and keeps
-const ESCAPE_EASE_IN = 0.7; // seconds to reach ESCAPE_SPEED
-const ESCAPE_SETTLE = 3; // seconds to slow from ESCAPE_SPEED to CRUISE_SPEED
+// sway, easing up from standstill to its CRUISE_SPEED over ESCAPE_EASE_IN and
+// keeping it. Once it's off the top of the screen it goes back under the
+// clouds and rises again at CRUISE_SPEED (see `recycle`), so the sky never empties.
+const CRUISE_SPEED = 20; // units/s, the pace it rises at
+const ESCAPE_EASE_IN = 1.5; // seconds to reach that pace from standstill
+// Only for a balloon let go of by hand (`escape` with a speed of its own): the
+// seconds it takes to go from that speed to its cruise.
+const ESCAPE_SETTLE = 3;
 const RESPAWN_TRIES = 12; // spots tried for a returning balloon, keeping the one furthest from the rest
 // Returning balloons come up one at a time, spread over a whole trip rather
 // than together: each waits its turn deeper under the clouds. The gap between
@@ -88,7 +109,8 @@ const RESPAWN_SLACK = 1.1; // the spacing's share of what the loop could keep up
 // cruise is up to this share faster or slower, its sway this much quicker or slower.
 const CRUISE_VARIETY = 0.15;
 const SWAY_VARIETY = 0.3;
-const ESCAPE_SWAY_PERIOD = 2.6; // seconds per side-to-side swing, the intro float's pace
+const ESCAPE_SWAY_PERIOD = 3.4; // seconds per side-to-side swing
+const ESCAPE_SWAY_IN = 2; // seconds for the swing to grow to its full reach after letting go
 const ESCAPE_TURN_IN = 1.4; // seconds for the flight's tilt to take over from the resting tilt
 // It shrinks in step with how far it has risen, so its edges keep the same
 // steady pace as its middle: easing the shrink in time would leave the edges
@@ -166,6 +188,25 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 
 const spreadEase = cubicBezier(...ORBIT_SPREAD_EASE);
 
+// Where a cubic-bezier easing moves fastest: `at` is the share of its time,
+// `slope` its speed there in progress per share of time. Sampled once per curve.
+const peaks = new Map<string, { at: number; slope: number }>();
+function liftPeak(curve: [number, number, number, number]) {
+  const key = curve.join();
+  let peak = peaks.get(key);
+  if (!peak) {
+    const ease = cubicBezier(...curve);
+    const STEPS = 400;
+    peak = { at: 0, slope: 0 };
+    for (let i = 1; i <= STEPS; i++) {
+      const slope = (ease(i / STEPS) - ease((i - 1) / STEPS)) * STEPS;
+      if (slope > peak.slope) peak = { at: (i - 0.5) / STEPS, slope };
+    }
+    peaks.set(key, peak);
+  }
+  return peak;
+}
+
 // A smooth minimum, so a limit eases in instead of being hit like a wall.
 const softMin = (a: number, b: number, k = 0.08) => -k * Math.log(Math.exp(-a / k) + Math.exp(-b / k));
 
@@ -210,8 +251,13 @@ export class BalloonWorld {
   content = { x: 732, y: 96, w: 264, h: 340 };
   // Multiplies every intro and float-up speed; phones set it lower (BalloonField.tsx).
   pace = 1;
+  // How many balloons keep coming back round once they've left through the
+  // top; any more than this are parked out of sight as they leave.
+  afloat = Infinity;
+  // How far a rising balloon swings side to side, relative to its radius.
+  swayReach = 0.12;
   // The world time the last returning balloon was queued to come up into view.
-  private nextEmerge = -Infinity;
+  private nextPeek = -Infinity;
   // Space between that content and the oval, each side.
   orbitPadding = { x: 220, y: 150 };
   private orbit: Orbit | null = null;
@@ -414,14 +460,17 @@ export class BalloonWorld {
   }
 
   // Lets a balloon go `delay` seconds from now, to rise straight up and out
-  // through the top. It starts at `speed` and slows to its own cruising pace.
-  escape(body: Body, delay: number, speed = ESCAPE_SPEED) {
+  // through the top at its own cruising pace. Given a `speed`, it eases up to
+  // that first and then settles to the cruise. Given a `lead`, it rises with
+  // the logo first (see Lead). `rolling` starts it at the cruise, with no speed-up.
+  escape(body: Body, delay: number, speed?: number, lead?: Lead, rolling = false) {
     const start = this.time + delay;
+    const cruise = this.cruiseOf(body);
     body.escape = start;
     body.escapeRot = body.rot;
     body.launch = {
       fromX: body.x, fromY: body.y, fromRot: body.rot, x: body.x, y: body.y,
-      start, duration: Infinity, speed: speed * this.pace, cruise: this.cruiseOf(body),
+      start, duration: Infinity, speed: speed === undefined ? cruise : speed * this.pace, cruise, lead, rolling,
     };
   }
 
@@ -433,41 +482,82 @@ export class BalloonWorld {
   // the sky fills evenly instead of in waves.
   recycle(margin: number, visibleY: number, spawnY: number) {
     for (const b of this.bodies) {
-      if (b === this.grabbed || b.y + Math.max(b.w, b.h) / 2 >= -margin) continue;
-      const size = Math.max(b.w, b.h) / 2;
-      const cruise = this.cruiseOf(b);
-      // An even spacing: one whole loop, from `spawnY` to off the top, shared
-      // between all the balloons. A little longer than that, so there's always
-      // one waiting its turn and the queue never runs dry into a gap.
-      const loop = (spawnY + 2 * size + margin) / (CRUISE_SPEED * this.pace) + ESCAPE_EASE_IN / 2;
-      const even = (loop / this.bodies.length) * RESPAWN_SLACK;
-      const gap = even * (1 + (Math.random() * 2 - 1) * RESPAWN_GAP_JITTER);
-      // The soonest it can show: rising from `spawnY`, after its ease-in from standstill.
-      const soonest = this.time + (spawnY + size - (visibleY - size)) / cruise + ESCAPE_EASE_IN / 2;
-      const emerge = Math.max(soonest, this.nextEmerge + gap);
-      this.nextEmerge = emerge;
-      // Deep enough that its top edge reaches `visibleY` at its turn.
-      const y = visibleY - size + (emerge - this.time - ESCAPE_EASE_IN / 2) * cruise;
-      let best = -Infinity;
-      for (let i = 0; i < RESPAWN_TRIES; i++) {
-        const x = b.r + Math.random() * Math.max(0, this.width - 2 * b.r);
-        const gap = Math.min(Infinity, ...this.bodies.filter((o) => o !== b).map((o) => Math.hypot(o.x - x, o.y - y) - o.r));
-        if (gap > best) {
-          best = gap;
-          b.x = x;
-        }
+      if (b.parked || b === this.grabbed || b.y + Math.max(b.w, b.h) / 2 >= -margin) continue;
+      // Over the limit: this one leaves the sky for good, unless it's needed later.
+      if (this.bodies.filter((o) => !o.parked).length > this.afloat) {
+        b.parked = true;
+        b.launch = undefined;
+        b.escape = undefined;
+        b.el.style.visibility = "hidden";
+        continue;
       }
-      b.y = y;
-      b.vx = 0;
-      b.vy = 0;
-      b.rot = Math.sin(this.time + b.phase * 3) * 10;
-      this.escape(b, 0, cruise / this.pace);
+      const size = Math.max(b.w, b.h) / 2;
+      // The soonest it can peek out: rising from `spawnY`, after its ease-in from standstill.
+      const soonest = this.time + this.riseTime(b, spawnY + size - visibleY);
+      this.sendUp(b, soonest, margin, visibleY, spawnY);
+    }
+    // Under the limit (it was raised): bring parked ones back into the queue.
+    for (const b of this.bodies) {
+      if (!b.parked || this.bodies.filter((o) => !o.parked).length >= this.afloat) continue;
+      b.parked = false;
+      b.el.style.visibility = "";
+      const size = Math.max(b.w, b.h) / 2;
+      this.sendUp(b, this.time + this.riseTime(b, spawnY + size - visibleY), margin, visibleY, spawnY);
     }
   }
 
-  launch(body: Body, x: number, y: number, duration: number) {
+  // How far a balloon let go at its cruise has risen `age` seconds on,
+  // including its ease-in from standstill (see riseSteadily).
+  private risenAt(b: Body, age: number) {
+    const cruise = this.cruiseOf(b);
+    const e = ESCAPE_EASE_IN;
+    return age < e ? (cruise * age * age) / (2 * e) : cruise * (age - e / 2);
+  }
+
+  // The other way round: seconds to rise `distance`.
+  private riseTime(b: Body, distance: number) {
+    const cruise = this.cruiseOf(b);
+    const e = ESCAPE_EASE_IN;
+    return distance < (cruise * e) / 2 ? Math.sqrt((2 * e * distance) / cruise) : distance / cruise + e / 2;
+  }
+
+  // Places `b` under the clouds so its top peeks out above `visibleY` at its
+  // turn: no sooner than `soonest`, and a loosely even gap after the last one.
+  private sendUp(b: Body, soonest: number, margin: number, visibleY: number, spawnY: number) {
+    const size = Math.max(b.w, b.h) / 2;
+    // An even spacing: one whole loop, from `spawnY` to off the top, shared
+    // between all the balloons. A little longer than that, so there's always
+    // one waiting its turn and the queue never runs dry into a gap.
+    const loop = (spawnY + 2 * size + margin) / (CRUISE_SPEED * this.pace) + ESCAPE_EASE_IN / 2;
+    const active = this.bodies.filter((o) => !o.parked).length;
+    const even = (loop / Math.max(1, Math.min(active, this.afloat))) * RESPAWN_SLACK;
+    const gap = even * (1 + (Math.random() * 2 - 1) * RESPAWN_GAP_JITTER);
+    const peek = Math.max(soonest, this.nextPeek + gap);
+    this.nextPeek = peek;
+    // Deep enough that its top edge reaches `visibleY` at its turn.
+    const y = visibleY + size + this.risenAt(b, peek - this.time);
+    let best = -Infinity;
+    for (let i = 0; i < RESPAWN_TRIES; i++) {
+      const x = b.r + Math.random() * Math.max(0, this.width - 2 * b.r);
+      const gap = Math.min(Infinity, ...this.bodies.filter((o) => o !== b).map((o) => Math.hypot(o.x - x, o.y - y) - o.r));
+      if (gap > best) {
+        best = gap;
+        b.x = x;
+      }
+    }
+    b.y = y;
+    b.vx = 0;
+    b.vy = 0;
+    b.rot = Math.sin(this.time + b.phase * 3) * 10;
+    b.hidden = true;
+    b.surface = visibleY;
+    this.escape(b, 0);
+  }
+
+  // Floats a balloon to (x, y) over `duration` seconds, setting off `delay` seconds from now.
+  launch(body: Body, x: number, y: number, duration: number, delay = 0) {
     const spread = 1 + Math.sin(body.phase * 5) * DURATION_SPREAD;
-    body.launch = { fromX: body.x, fromY: body.y, fromRot: body.rot, x, y, start: this.time, duration: duration * spread };
+    body.launch = { fromX: body.x, fromY: body.y, fromRot: body.rot, x, y, start: this.time + delay, duration: duration * spread };
   }
 
 
@@ -506,6 +596,9 @@ export class BalloonWorld {
     const steps = Math.max(SUBSTEPS, Math.ceil(frame * 90));
     const dt = frame / steps;
     for (let i = 0; i < steps; i++) this.substep(dt);
+    for (const b of this.bodies) {
+      if (b.hidden && b.surface !== undefined && b.y - Math.max(b.w, b.h) / 2 < b.surface) b.hidden = false;
+    }
     const decay = Math.exp(-frame * 10);
     this.pointer.vx *= decay;
     this.pointer.vy *= decay;
@@ -524,6 +617,7 @@ export class BalloonWorld {
   private substep(dt: number) {
     this.time += dt;
     for (const b of this.bodies) {
+      if (b.parked) continue;
       if (b === this.grabbed) this.followPointer(b, dt);
       else if (b.launch) this.rise(b, b.launch, dt);
       else if (this.orbit) this.circle(b, dt);
@@ -535,7 +629,7 @@ export class BalloonWorld {
     // Balloons pass behind the Hard Launch logo rather than bumping it, so
     // only the screen edges hold them in.
     for (const b of this.bodies) {
-      if (b.launch || b.escape !== undefined) continue;
+      if (b.parked || b.launch || b.escape !== undefined) continue;
       this.collideBounds(b);
     }
   }
@@ -554,27 +648,62 @@ export class BalloonWorld {
     if (t >= 1) b.launch = undefined;
   }
 
-  // The exit's rise, as distance over time. The ease-in is a constant speed-up,
-  // then the pace eases down to the cruise along a smoothstep, so the speed
-  // never jumps or kinks.
+  // The exit's rise, as distance over time. The ease-in is a constant speed-up
+  // (or, for a lead balloon, the logo's own lift), then the pace eases from
+  // there to the cruise along a smoothstep, so the speed never jumps or kinks.
   private riseSteadily(b: Body, launch: NonNullable<Body["launch"]>, dt: number) {
     const age = Math.max(0, this.time - launch.start);
-    const e = ESCAPE_EASE_IN;
-    const speed = launch.speed!;
-    const cruise = launch.cruise ?? speed;
-    const T = ESCAPE_SETTLE;
+    const cruise = launch.cruise ?? launch.speed!;
+    // How it gets going: until `e` seconds in it has risen `easeIn(age)`, and
+    // is then moving at `speed`.
+    let e: number, speed: number, T: number, easeIn: (age: number) => number;
+    if (launch.lead) {
+      const { curve, settle } = launch.lead;
+      const r = clamp(launch.lead.release, 0.05, 1);
+      // Time scaled by r and distance by r squared keeps the curve's speed-up.
+      const duration = launch.lead.duration * r;
+      const distance = launch.lead.distance * r * r;
+      const ease = cubicBezier(...curve);
+      const peak = liftPeak(curve);
+      e = peak.at * duration;
+      speed = (peak.slope * distance) / duration;
+      T = settle;
+      easeIn = (a) => distance * ease(a / duration);
+    } else if (launch.rolling) {
+      // A flying start: already at its cruise, as if it had been rising all along.
+      e = 0;
+      speed = cruise;
+      T = ESCAPE_SETTLE;
+      easeIn = () => 0;
+    } else {
+      e = ESCAPE_EASE_IN;
+      speed = launch.speed!;
+      T = ESCAPE_SETTLE;
+      easeIn = (a) => (speed * a * a) / (2 * e);
+    }
     let risen: number;
-    if (age < e) risen = (speed * age * age) / (2 * e);
-    else {
+    if (age < e) risen = easeIn(age);
+    else if (launch.lead) {
+      // A coast, like drag: the speed over the cruise falls off as
+      // 1 / (1 + (t / T)^2), so it starts slowing gently (no jolt at the top),
+      // sheds most of it over the first few T and trails off softly rather
+      // than stopping at a set time. Halved at T. Its integral is T atan(t / T).
+      const after = age - e;
+      risen = easeIn(e) + cruise * after + (speed - cruise) * T * Math.atan(after / T);
+    } else {
       const after = age - e;
       const u = Math.min(after / T, 1);
       // The integral of the smoothstep from 0 to u is u^3 - u^4 / 2.
-      risen = (speed * e) / 2 + speed * Math.min(after, T) + (cruise - speed) * T * (u ** 3 - u ** 4 / 2) + cruise * Math.max(0, after - T);
+      risen = easeIn(e) + speed * Math.min(after, T) + (cruise - speed) * T * (u ** 3 - u ** 4 / 2) + cruise * Math.max(0, after - T);
     }
     b.risen = risen;
-    // Sways at the intro float's pace and reach, growing in with the ease-in.
+    // Sways at the intro float's pace and reach. It starts from the middle of
+    // its swing (some to the left first, some to the right) and grows in over
+    // ESCAPE_SWAY_IN, however quickly the balloon gets going, so it never
+    // jerks sideways as it lets go.
     const period = ESCAPE_SWAY_PERIOD * (1 + this.jitter(b, 8) * SWAY_VARIETY);
-    const sway = Math.sin((age / period) * 2 * Math.PI + b.phase) * b.r * SWAY_REACH * smoothstep(age / e);
+    const side = this.jitter(b, 9) < 0 ? -1 : 1;
+    const sway = side * Math.sin((age / period) * 2 * Math.PI) * b.r * this.swayReach * smoothstep(age / ESCAPE_SWAY_IN);
     b.vx = (launch.fromX + sway - b.x) / dt;
     b.vy = (launch.fromY - risen - b.y) / dt;
   }
@@ -643,8 +772,13 @@ export class BalloonWorld {
         const b = list[j];
         // Rising balloons pass each other, so the formation holds its shape,
         // and so do balloons on their way into the orbit.
-        // Balloons floating out in the intro's exit do bump each other.
-        const passes = (x: Body) => (x.launch && x.escape === undefined) || this.travelling(x);
+        // Balloons floating out in the intro's exit do bump each other, but
+        // not ones waiting out of sight, which would be knocked into view.
+        const passes = (x: Body) =>
+          (x.launch && x.escape === undefined) || this.travelling(x) || !!x.hidden || !!x.parked;
+        // The intro's balloons, rising with the logo, and the rest never touch,
+        // so none of the others is knocked about by the burst.
+        if (!!a.launch?.lead !== !!b.launch?.lead) continue;
         if (passes(a) || passes(b)) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
@@ -725,7 +859,7 @@ export class BalloonWorld {
       const entry = plan ? this.progress(plan, this.time - this.orbit!.start) : 1;
       if (b.launch) {
         // Unwinds along the float's own curve, so the starting tilt never snaps.
-        const t = Math.min(1, (this.time - b.launch.start) / b.launch.duration);
+        const t = clamp((this.time - b.launch.start) / b.launch.duration, 0, 1);
         b.rot = b.launch.fromRot + (target - b.launch.fromRot) * liftCurve(t);
       } else if (plan && entry < 1) {
         // Joining the orbit: the tilt it had (the intro's, say) unwinds over

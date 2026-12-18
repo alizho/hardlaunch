@@ -59,8 +59,15 @@
      sink into it when dragged down. */
   --media-bottom-clouds: 16rem;
   /* The white clouds: clear at --clouds-top, solid white by --clouds-solid. */
-  --clouds-top: 14rem;
-  --clouds-solid: 52.9rem;
+  --clouds-top: 20rem;
+  --clouds-solid: 58.9rem;
+  /* The page grid on desktop: 8 columns, the width the hero's cards span. The
+     directory (.launches-table) and the footer (.footer-content) sit on it. */
+  --grid-col: 9.8rem;
+  --grid-gutter: 2.4rem;
+  --grid-width: calc(8 * var(--grid-col) + 7 * var(--grid-gutter)); /* 95.2rem */
+  /* The logo balloons' size (smaller on phones). */
+  --balloon-scale: 1;
 }
 
 *,
@@ -248,6 +255,52 @@ html.custom-cursor * {
   bottom: 70%;
 }
 
+/* The same band at the bottom of the screen, upside down (BottomBlur.tsx):
+   strongest at the bottom edge, clearing upward, and fading out as the end of
+   the page comes up. */
+.bottom-blur {
+  --reach: 13rem; /* how far up the screen it goes */
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--reach);
+  pointer-events: none;
+  --strength: 0;
+}
+
+.bottom-blur span {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  -webkit-backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  mask-image: linear-gradient(to top, #000 var(--solid), transparent);
+}
+
+.bottom-blur span:nth-child(1) {
+  --blur: 0.15rem;
+  --solid: 30%;
+}
+
+.bottom-blur span:nth-child(2) {
+  --blur: 0.4rem;
+  --solid: 20%;
+  top: 25%;
+}
+
+.bottom-blur span:nth-child(3) {
+  --blur: 0.8rem;
+  --solid: 15%;
+  top: 50%;
+}
+
+.bottom-blur span:nth-child(4) {
+  --blur: 1.6rem;
+  --solid: 10%;
+  top: 70%;
+}
+
 /* Sticky logo: starts above the tagline and shrinks into the top of the screen,
    beside the side menu, as the page scrolls (see Logo.tsx). */
 .site-logo {
@@ -361,9 +414,10 @@ html.custom-cursor * {
   z-index: 1;
   display: flex;
   align-items: center;
-  width: 8.2rem;
+  /* The label is in the row's flow, so even before the menu is hovered each
+     row's hit area runs to the right edge of its pill (1.8rem past the label). */
   height: var(--nav-row);
-  padding-left: 2.4rem;
+  padding: 0 1.8rem 0 2.4rem;
   color: inherit;
   text-decoration: none;
   outline: none;
@@ -372,7 +426,7 @@ html.custom-cursor * {
 @media (min-width: 900px) {
   /* While the menu is hovered, the hit area also covers the pill. */
   .sidebar[data-hovering="true"] .nav-item {
-    width: 23rem;
+    min-width: 23rem;
   }
 }
 
@@ -380,10 +434,6 @@ html.custom-cursor * {
   display: block;
   transform-origin: left center;
   transition: transform 420ms var(--ease-spring);
-}
-
-.nav-item[aria-current="true"] .nav-icons {
-  transform: scale(1.5);
 }
 
 .nav-icon {
@@ -406,25 +456,34 @@ html.custom-cursor * {
     inset 0 -0.11rem 0.804rem 0 rgba(0, 0, 0, 0.25);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms ease;
+  /* Enters by growing out from behind the icon; `scale` is separate from the
+     inline transform that places it on a row. */
+  scale: 0.9 0.94;
+  transform-origin: left center;
+  /* Leaving: quicker than entering. */
+  transition:
+    opacity 120ms ease-out,
+    scale 120ms ease-out;
 }
 
 .nav-pill[data-visible="true"] {
   opacity: 1;
+  scale: 1;
+  transition:
+    opacity 160ms ease-out,
+    scale 240ms var(--ease-out);
 }
 
 .nav-pill[data-moving="true"] {
   transition:
     opacity 140ms ease,
+    scale 240ms var(--ease-out),
     transform 260ms var(--ease-out),
     width 260ms var(--ease-out);
 }
 
 .nav-label {
-  position: absolute;
-  left: 8.1rem;
-  top: 50%;
-  transform: translateY(-50%);
+  margin-left: 2.5rem;
   font-family: "Repro Mono", ui-monospace, monospace;
   font-size: 1.75rem;
   letter-spacing: -0.0175rem;
@@ -433,22 +492,35 @@ html.custom-cursor * {
   white-space: nowrap;
   color: var(--blue);
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
+  transform: translateX(-0.6rem);
+  transition:
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
 }
 
-.nav-item[data-hovered="true"] .nav-label {
+/* Slides in just behind the pill. */
+.nav-item[data-shown="true"] .nav-label {
   opacity: 1;
+  transform: none;
+  transition:
+    opacity 180ms ease-out 40ms,
+    transform 240ms var(--ease-out) 40ms;
 }
 
 /* Hero */
 .hero {
-  --balloon-scale: 1;
   --hero-height: 102rem;
   position: relative;
   isolation: isolate;
   height: var(--hero-height);
   overflow: clip;
+}
+
+/* The shared sky (Sky.tsx) and the slot each page puts it in add no boxes of
+   their own, so its layers stack inside the page's section. */
+.sky,
+.sky-slot {
+  display: contents;
 }
 
 /* Stacking, back to front: blue, balloons, white clouds, content. */
@@ -474,8 +546,32 @@ html.custom-cursor * {
   background: none;
 }
 
-.hero > .hero-white[data-shader] {
+.sky > .hero-white[data-shader] {
   background: linear-gradient(to bottom, transparent calc(var(--clouds-solid) - 2px), #fff 0);
+}
+
+/* On the blog and about pages the clouds sit higher (App.tsx sets
+   html[data-sky="lifted"]), so their titles take up less of the screen. Sky.tsx
+   eases the cloud layer up and down to it during a page change (in script, not
+   a CSS transition, which would be cut short when the layer moves into the
+   new page); it reaches further down than its section, so lifted it never
+   leaves a gap along the bottom. */
+:root {
+  --sky-lift: 0rem;
+}
+
+html[data-sky="lifted"] {
+  --sky-lift: 14rem;
+}
+
+.sky > .hero-white {
+  bottom: -20rem;
+}
+
+@media (max-width: 899px) {
+  html[data-sky="lifted"] {
+    --sky-lift: 9rem;
+  }
 }
 
 /* Covers the span the gradient fades over. */
@@ -640,6 +736,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   gap: var(--socials-gap);
   transform: translateX(-50%);
 }
+
 
 .tagline {
   position: relative;
@@ -1177,42 +1274,26 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   position: relative;
 }
 
+/* --media-scale (set with the hero's layout below) sizes the whole
+   arrangement: every card and the gaps between them shrink or grow together
+   around the centre of the page. Labels keep their size. */
+
+/* --y is the middle of the card, not its top, so cards of different heights
+   in a row sit centred on the same line. */
 .media-card {
   position: absolute;
-  left: calc(var(--x) * 0.1rem);
-  top: calc(var(--y) * 0.1rem);
-  width: calc(var(--w) * 0.1rem);
+  left: calc(var(--x) * 0.1rem * var(--media-scale));
+  top: calc(var(--y) * 0.1rem * var(--media-scale));
+  translate: 0 -50%;
+  width: calc(var(--w) * 0.1rem * var(--media-scale));
   margin: 0;
 }
 
-/* Idle float: a slow drift around a small loop with a hint of tilt. On its
-   own element, since the drag and the cursor follow each move theirs with
+/* Hover float: driven from MediaShowcase.tsx (useHoverFloat), on its own
+   element, since the drag and the cursor follow each move theirs with
    `translate`. */
 .media-float {
-  animation: media-float var(--float-duration, 10s) ease-in-out var(--float-delay, 0s) infinite;
   will-change: transform;
-}
-
-@keyframes media-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  25% {
-    transform: translate3d(0.25rem, -0.6rem, 0) rotate(0.25deg);
-  }
-  50% {
-    transform: translate3d(0, -0.9rem, 0) rotate(0deg);
-  }
-  75% {
-    transform: translate3d(-0.25rem, -0.4rem, 0) rotate(-0.25deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .media-float {
-    animation: none;
-  }
 }
 
 .media-card-inner {
@@ -1278,21 +1359,23 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   translate: 0 -50%;
 }
 
-/* site.svg is 314 x 233: the window is 313.6 x 232.4 at (0, 0), r 22, with a
-   35.2 tall bar. The page fills the window under the bar. */
+/* site.svg is 293 x 217: a frame with a cut-out window, 275.32 x 175.68 at
+   (8.65, 32.85), r 22 at the top and 12 at the bottom. The page fills that
+   window exactly. */
 .media-frame-site .media-screen {
-  left: 0;
-  top: calc(35.2 / 233 * 100%);
-  width: calc(313.57 / 314 * 100%);
-  height: calc(197.2 / 233 * 100%);
-  border-radius: 0 0 calc(22 / 314 * 100cqw) calc(22 / 314 * 100cqw);
+  left: calc(8.6475 / 293 * 100%);
+  top: calc(32.8477 / 217 * 100%);
+  width: calc(275.3225 / 293 * 100%);
+  height: calc(175.6773 / 217 * 100%);
+  border-radius: calc(22 / 293 * 100cqw) calc(22 / 293 * 100cqw) calc(12 / 293 * 100cqw)
+    calc(12 / 293 * 100cqw);
 }
 
-/* Label in the bar, opposite the three buttons. */
+/* Label in the bar above the window, opposite the three buttons. */
 .media-frame-site .media-tags {
   position: absolute;
-  left: calc(11 / 314 * 100%);
-  top: calc(17.6 / 233 * 100%);
+  left: calc(11 / 293 * 100%);
+  top: calc(16.4 / 217 * 100%);
   translate: 0 -50%;
 }
 
@@ -1318,17 +1401,21 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 }
 
 .media-frame-zine .media-screen,
-.media-frame-merch .media-screen {
+.media-frame-merch .media-screen,
+.media-frame-placeholder .media-screen {
   position: relative;
 }
 
-.media-frame-zine .media-screen {
+/* The placeholder card is shaped like the zine until it has a frame of its own. */
+.media-frame-zine .media-screen,
+.media-frame-placeholder .media-screen {
   aspect-ratio: 3 / 2;
   border-radius: 0.4rem;
   box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12);
 }
 
-.media-frame-zine .media-screen::after {
+.media-frame-zine .media-screen::after,
+.media-frame-placeholder .media-screen::after {
   display: none;
 }
 
@@ -1348,6 +1435,43 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 
 .media-frame-merch .slide-placeholder {
   border-radius: 1.6rem;
+}
+
+/* Polaroid: a white card with rounded corners, the photo set in with an even
+   border and a deeper chin under it for the label. Sized off the card's width
+   (cqw), so it keeps its proportions at any size. Same shadow as the zine. */
+.media-frame-polaroid {
+  --border: 4cqw;
+  --chin: 15cqw;
+  padding: var(--border) var(--border) var(--chin);
+  /* From the Figma card (284 wide): 9 corners, and a soft inner shadow, no
+     offset, 14 blur (28 in CSS), black at 8%, no stroke. Scaled to the card's
+     width (cqw), so it holds at any size. The outer shadow matches the other cards. */
+  border-radius: calc(9 / 284 * 100cqw);
+  background: #fffefe;
+  box-shadow:
+    0 0.6rem 1.6rem rgba(0, 0, 0, 0.12),
+    inset 0 0 calc(28 / 284 * 100cqw) rgba(0, 0, 0, 0.08);
+  --year: #a8a8a8;
+}
+
+.media-frame-polaroid .media-screen {
+  position: relative;
+  aspect-ratio: 263 / 169; /* the photos' own shape */
+  border-radius: 2.2cqw;
+}
+
+/* A print, not a screen: no shade set into it. */
+.media-frame-polaroid .media-screen::after {
+  display: none;
+}
+
+/* The label sits in the chin, level with the photo's left edge. */
+.media-frame-polaroid .media-tags {
+  position: absolute;
+  left: var(--border);
+  bottom: calc(var(--chin) / 2);
+  translate: 0 50%;
 }
 
 .media-label {
@@ -1539,9 +1663,69 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   display: block;
 }
 
-/* Room under the cards for the bank, so none of them rest in it. */
+/* With the tagline moved under the cards, the cards sit higher (by the old
+   tagline and its gap) and the hero ends so the tagline is as far from the
+   cards as from the directory (.launches, 10rem padding on top). */
 .hero:has(> .hero-grid[data-layout="media"]) {
-  --hero-height: 118rem;
+  --grid-top: 30.4rem;
+  --media-top: 26.4rem;
+  --media-scale: 0.92;
+  /* The lowest card's bottom (merch), below --grid-top, from mediaShowcase:
+     66.625rem at full size, so the hero grows and shrinks with the cards. */
+  --media-height: calc(66.625rem * var(--media-scale));
+  --tagline-gap: 14rem;
+  --tagline-below-size: 2.6rem;
+  --tagline-below-height: calc(var(--tagline-below-size) * 1.15 * 3); /* three lines */
+  --tagline-below-top: calc(var(--grid-top) + var(--media-height) + var(--tagline-gap));
+  /* + 0.2rem for the 2px .launches tucks under the hero. */
+  --hero-height: calc(var(--tagline-below-top) + var(--tagline-below-height) + var(--tagline-gap) - 10rem + 0.2rem);
+}
+
+/* Three lines (broken in Tagline.tsx), centred under the cards, in blue on
+   the white. */
+.tagline-below {
+  position: absolute;
+  /* In front of the cloud bank along the hero's bottom (.front-clouds). */
+  z-index: 1001;
+  left: 50%;
+  top: var(--tagline-below-top);
+  width: max-content;
+  height: auto;
+  translate: -50% 0;
+  font-size: var(--tagline-below-size);
+  letter-spacing: -0.026rem;
+  line-height: 1.15;
+  color: var(--blue);
+  text-shadow: none;
+}
+
+/* Line by line, each blurred and a little low until the tagline is scrolled
+   to (Tagline.tsx sets data-shown). */
+.tagline-line {
+  display: block;
+  opacity: 0;
+  filter: blur(0.8rem);
+  translate: 0 0.6rem;
+  transition:
+    opacity 1100ms var(--ease-out),
+    filter 1100ms var(--ease-out),
+    translate 1100ms var(--ease-out);
+  transition-delay: calc(var(--line) * 220ms);
+}
+
+.tagline-below[data-shown] .tagline-line {
+  opacity: 1;
+  filter: blur(0);
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagline-line {
+    opacity: 1;
+    filter: none;
+    translate: none;
+    transition: none;
+  }
 }
 
 
@@ -1563,18 +1747,46 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
     width: 100%;
   }
 
+  /* Two columns that stack on their own, so a short card doesn't leave a gap
+     under it waiting for a taller one beside it. */
   .media-stage {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2.4rem 1.6rem;
-    align-items: end;
+    columns: 2;
+    column-gap: 1.2rem;
   }
 
   .media-card {
     position: relative;
     left: auto;
     top: auto;
+    translate: none;
     width: auto;
+    margin-bottom: 1.4rem;
+    break-inside: avoid;
+  }
+
+  /* No tagline under the logo here, so the cards come up by its height and
+     gap. The tagline under them sits --tagline-gap from the last card and
+     from the directory's table. */
+  .hero:has(> .hero-grid[data-layout="media"]) {
+    --tagline-gap: 7.2rem;
+    padding-top: 22.8rem;
+    padding-bottom: 0.2rem; /* the 2px .launches tucks under */
+  }
+
+  .hero:has(> .hero-grid[data-layout="media"]) + .launches {
+    padding-top: 7.2rem; /* the hero's --tagline-gap */
+  }
+
+  .tagline-below {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+    /* The columns drop the last card's bottom margin, so the whole gap is here. */
+    margin: var(--tagline-gap) auto 0;
+    translate: none;
+    font-size: 1.7rem;
+    letter-spacing: -0.017rem;
   }
 
   .media-label .tag,
@@ -1593,9 +1805,15 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   }
 }
 
+/* The balloons' field (BalloonField.tsx), in the shared sky: the same size on
+   every page, so the balloons carry on unchanged between them. Twice the
+   clouds' depth reaches below them, where the balloons wait to come up. */
 .balloons {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(var(--clouds-solid) * 2);
   pointer-events: none;
 }
 
@@ -1612,7 +1830,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   will-change: transform;
 }
 
-.hero:not([data-balloons]) .balloon {
+.balloons:not([data-ready]) .balloon {
   visibility: hidden;
 }
 
@@ -1641,7 +1859,7 @@ html.off-white .hero-white {
 }
 
 /* Page-load intro: see lib/intro.ts for the timeline. */
-html[data-intro="pending"] :is(.site-logo a, .hero-white, .tagline, .social, .main-thumb, .side-thumb, .media-card, .sidebar, .balloon img) {
+html[data-intro="pending"] :is(.site-logo a, .hero-white, .front-clouds, .tagline:not(.tagline-below), .social, .main-thumb, .side-thumb, .media-card, .sidebar, .balloon img) {
   opacity: 0;
 }
 
@@ -1677,8 +1895,14 @@ html.intro-lock body {
   padding-bottom: 6rem;
 }
 
+/* The list sits on the page grid (--grid-* in :root): the logo takes column 1,
+   and everything else lines up on the columns after it (--indent is where
+   column 2 starts). */
 .launches-table {
-  width: 111.4rem;
+  --col: var(--grid-col);
+  --gutter: var(--grid-gutter);
+  --indent: calc(var(--col) + var(--gutter));
+  width: var(--grid-width);
   margin: 0 auto;
   font-family: "Repro Mono", ui-monospace, monospace;
 }
@@ -1763,16 +1987,17 @@ html.intro-lock body {
   width: 100%;
   padding-top: 1.7624rem;
   padding-bottom: 1.7624rem;
-  /* Name, type, founder, launch month. */
+  /* After the logo's column, the other 7: name (2), type (2), founder (2),
+     launch month (1). */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem 22rem 10rem;
-  column-gap: 2rem;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: var(--gutter);
   align-items: center;
   text-align: left;
-  padding-left: 9.654rem;
+  padding-left: var(--indent);
   min-height: 2.9rem;
-  font-size: 1.4634rem;
-  letter-spacing: -0.01463rem;
+  font-size: 1.3rem;
+  letter-spacing: -0.013rem;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1799,6 +2024,7 @@ html.intro-lock body {
 .launch-name,
 .launch-type,
 .launch-founder {
+  grid-column: span 2;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1850,7 +2076,7 @@ html.intro-lock body {
   padding: 2rem 0 2rem;
   margin-top: -0.8rem; /* that top band is clipped by .launch-strip, and fully masked out anyway */
   /* Read by Launches.tsx: where the first image starts, and the edge zone. */
-  scroll-padding-left: 9.6648rem;
+  scroll-padding-left: var(--indent);
   scroll-padding-right: var(--edge);
   overflow-x: auto;
   overflow-y: hidden;
@@ -1939,17 +2165,18 @@ html.intro-lock body {
   overflow: hidden;
 }
 
-/* The blurb, then narrower columns to its right: who backed the company, and
-   its launch post with its website under it. */
+/* The blurb, then narrower columns to its right, on the same grid: the blurb
+   across columns 2-4, who backed the company in 5, its launch post in 6 and
+   its website across 7-8. */
 .launch-about {
   display: grid;
-  grid-template-columns: minmax(0, 40rem) repeat(2, max-content);
-  column-gap: 4.4rem;
+  grid-template-columns: calc(3 * var(--col) + 2 * var(--gutter)) var(--col) minmax(0, 1fr);
+  column-gap: var(--gutter);
   align-items: start;
-  padding-left: 9.6648rem;
+  padding-left: var(--indent);
   font-family: "Allo", system-ui, sans-serif;
-  font-size: 1.45rem;
-  letter-spacing: -0.0145rem;
+  font-size: 1.32rem;
+  letter-spacing: -0.0132rem;
   line-height: 1.2;
   color: var(--blue);
 }
@@ -1976,17 +2203,18 @@ html.intro-lock body {
   --pill: #dff4ff;
   color: var(--blue);
   font-family: "Repro Mono", ui-monospace, monospace;
-  font-size: 1.3rem;
-  letter-spacing: -0.013rem;
+  font-size: 1.18rem;
+  letter-spacing: -0.0118rem;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-/* Launch, then Website to its right. */
+/* Launch, then Website to its right (columns 6 and 7-8). */
 .launch-links {
-  display: flex;
-  gap: 4.4rem;
+  display: grid;
+  grid-template-columns: var(--col) minmax(0, 1fr);
+  column-gap: var(--gutter);
 }
 
 .launch-website {
@@ -2058,7 +2286,7 @@ html.intro-lock body {
 
 .launch-zoom {
   margin: 0;
-  padding: 1.2rem 9.6648rem 2.4rem;
+  padding: 1.2rem var(--indent) 2.4rem;
   cursor: zoom-out;
   animation: zoom-in 420ms var(--ease-out);
 }
@@ -2146,8 +2374,8 @@ html.intro-lock body {
 /* Set like the blurb under it (.launch-about). */
 .launch-zoom-caption {
   font-family: "Allo", system-ui, sans-serif;
-  font-size: 1.45rem;
-  letter-spacing: -0.0145rem;
+  font-size: 1.32rem;
+  letter-spacing: -0.0132rem;
   line-height: 1.2;
   color: var(--blue);
 }
@@ -2160,10 +2388,18 @@ html.intro-lock body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .nav-pill,
+  .nav-label {
+    scale: none;
+    transform: none;
+  }
+
   .nav-icons,
   .nav-pill,
+  .nav-pill[data-visible="true"],
   .nav-pill[data-moving="true"],
   .nav-label,
+  .nav-item[data-shown="true"] .nav-label,
   .slide,
   .launch-strip-clip {
     transition: none;
@@ -2257,15 +2493,16 @@ html.intro-lock body {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  width: 111.4rem;
+  width: var(--grid-width);
   margin: 0 auto;
 }
 
+/* Across the first 5 columns of the page grid, at the art's 66.963 x 31.733. */
 .footer-mark {
   position: relative;
   flex: none;
-  width: 66.963rem;
-  height: 31.733rem;
+  width: calc(5 * var(--grid-col) + 4 * var(--grid-gutter));
+  aspect-ratio: 66.963 / 31.733;
 }
 
 .footer-mark img {
@@ -2345,12 +2582,15 @@ html.intro-lock body {
     --socials-gap: 2rem;
     --tagline-height: 3.7rem; /* two lines */
     /* Follows the lower logo and tagline, so the white text stays on the blue. */
-    --clouds-top: 18rem;
-    --clouds-solid: 56rem;
+    --clouds-top: 22rem;
+    --clouds-solid: 60rem;
+  }
+
+  :root {
+    --balloon-scale: 0.58;
   }
 
   .hero {
-    --balloon-scale: 0.58;
     height: auto;
     padding: 31.5rem 1.6rem 4rem;
   }
@@ -2448,7 +2688,7 @@ html.intro-lock body {
   .nav-item {
     width: 4.4rem;
     height: 4.4rem;
-    padding-left: 0;
+    padding: 0;
     justify-content: center;
   }
 
@@ -2484,7 +2724,6 @@ html.intro-lock body {
 
   .footer-mark {
     width: 21rem;
-    height: 9.952rem;
   }
 
   .footer-note {
@@ -2499,7 +2738,11 @@ html.intro-lock body {
   .launch-head {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-left: 5.8rem;
-    font-size: 1.3rem;
+    font-size: 1.2rem;
+  }
+
+  .launch-name {
+    grid-column: auto;
   }
 
   .launch-type,
@@ -2539,4 +2782,39 @@ html.intro-lock body {
   .launch-backers-label {
     font-size: 1.1rem;
   }
+}
+
+/* Page transitions (navigate in lib/route.ts). The sky, logo, menu and footer
+   stay; only each page's own content blurs out, and the next page's sharpens
+   in. Never a section's white background (the directory's, the blog's): fading
+   that would show the page's blue base through it. The transitions apply only while html[data-route] is set, so they never
+   interfere with the content's own motion the rest of the time. */
+html[data-route] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+  transition:
+    opacity 520ms var(--ease-out),
+    filter 620ms var(--ease-out);
+}
+
+html[data-route="leaving"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+  opacity: 0;
+  filter: blur(0.8rem);
+  transition:
+    opacity 240ms ease-in,
+    filter 240ms ease-in;
+}
+
+html[data-route="entering"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+  opacity: 0;
+  filter: blur(0.8rem);
+  transition: none;
+}
+
+/* The page body comes in just after its title. */
+html[data-route="entered"] .page-body {
+  transition-delay: 90ms;
+}
+
+/* The logo grows or shrinks to where the new page wants it. */
+html[data-route] .site-logo {
+  transition: transform 700ms var(--ease-out);
 }
