@@ -104,6 +104,8 @@ html.is-wrapped body {
   font-family: var(--font-sans);
   color: var(--brand);
   letter-spacing: -0.02em;
+  /* Below the sky it is all snow: white, not the body's blue. */
+  background: #fff;
 }
 
 /* One sky from the top of the page: a fine grain over the whole blue, then a
@@ -420,8 +422,9 @@ html.is-wrapped body {
 }
 
 .holiday-footer {
+  /* Well clear of the form, on the white the sky fades into. */
   margin-top: auto;
-  padding-top: 56px;
+  padding-top: clamp(120px, 14vw, 200px);
   display: flex;
   align-items: center;
   gap: 10px;

@@ -9,8 +9,8 @@ import { paperTexture, ribbonTexture } from "./textures";
  * wrapping paper, which fills the view exactly. Two silver ribbons cross it
  * and tie in a bow. Pull a tail: the loops draw in through the knot until the
  * bow comes undone. Then the loose ribbons slide off the edges, and the paper
- * opens in four flaps that fold up over the screen edges, which shows the page
- * below.
+ * lifts like a lid, hinged at the top edge, from the bottom up, which shows the
+ * page below.
  *
  * The ribbons that you can touch (the tails and the bands) are Verlet chains.
  * The loops are shaped by hand, so they always look like a neat bow.
@@ -30,8 +30,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const BANDS_START = 0.04;
 const BANDS_TIME = 0.62;
 const FLAPS_START = 0.5;
-const FLAP_TIME = 1.0;
-const FLAP_STAGGER = 0.09;
+const FLAP_TIME = 1.1;
 
 type Callbacks = {
   onReady: () => void;
@@ -240,56 +239,37 @@ export class GiftScene {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Four flaps of paper, split where the ribbons cross, each hinged on a screen edge. */
+  /**
+   * The paper is one sheet, hinged along the top edge of the screen. When the
+   * bow lets go it lifts from the bottom edge, like the lid of a box, and
+   * swings up and away over the top.
+   */
   private buildPaper() {
-    const { vw, vh, cross } = this.L;
+    const { vw, vh } = this.L;
     const bleed = 0.4;
     const material = paperMaterial(paperTexture(vw / vh));
 
-    const x0 = -vw / 2 - bleed;
-    const x2 = vw / 2 + bleed;
-    const z0 = -vh / 2 - bleed;
-    const z2 = vh / 2 + bleed;
-    // A pinwheel: each flap folds over a different edge.
-    const specs = [
-      { x: [x0, cross.x], z: [z0, cross.z], edge: "top" },
-      { x: [cross.x, x2], z: [z0, cross.z], edge: "right" },
-      { x: [cross.x, x2], z: [cross.z, z2], edge: "bottom" },
-      { x: [x0, cross.x], z: [cross.z, z2], edge: "left" },
-    ] as const;
+    const w = vw + bleed * 2;
+    const d = vh + bleed * 2;
+    const hinge = new THREE.Vector3(0, 0, -vh / 2 - bleed);
+    const geometry = new THREE.PlaneGeometry(w, d, 1, 1);
+    geometry.rotateX(-Math.PI / 2);
+    // The paper texture spans the screen, so the gradient matches the page behind.
+    const position = geometry.getAttribute("position");
+    const uv = geometry.getAttribute("uv");
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, (position.getX(k) + vw / 2) / vw, 1 - (position.getZ(k) + vh / 2) / vh);
+    }
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(0, 0, d / 2);
+    const pivot = new THREE.Group();
+    pivot.position.copy(hinge);
+    pivot.add(mesh);
+    this.root.add(pivot);
 
-    specs.forEach((spec, i) => {
-      const w = spec.x[1] - spec.x[0];
-      const d = spec.z[1] - spec.z[0];
-      const center = new THREE.Vector3((spec.x[0] + spec.x[1]) / 2, 0, (spec.z[0] + spec.z[1]) / 2);
-      const hinge = center.clone();
-      if (spec.edge === "top") hinge.z = spec.z[0];
-      if (spec.edge === "bottom") hinge.z = spec.z[1];
-      if (spec.edge === "left") hinge.x = spec.x[0];
-      if (spec.edge === "right") hinge.x = spec.x[1];
-
-      const geometry = new THREE.PlaneGeometry(w, d, 1, 1);
-      geometry.rotateX(-Math.PI / 2);
-      // Map the one paper texture across all four flaps, so the gradient is whole.
-      const position = geometry.getAttribute("position");
-      const uv = geometry.getAttribute("uv");
-      for (let k = 0; k < uv.count; k++) {
-        const x = position.getX(k) + center.x;
-        const z = position.getZ(k) + center.z;
-        uv.setXY(k, (x + vw / 2) / vw, 1 - (z + vh / 2) / vh);
-      }
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(center).sub(hinge);
-      const pivot = new THREE.Group();
-      pivot.position.copy(hinge);
-      pivot.add(mesh);
-      this.root.add(pivot);
-
-      // Turning about this axis lifts the free edge of the flap toward the viewer.
-      const arm = center.clone().sub(hinge).normalize();
-      const axis = new THREE.Vector3().crossVectors(arm, UP).normalize();
-      this.flaps.push({ pivot, axis, delay: i * FLAP_STAGGER });
-    });
+    // Turning about this axis lifts the bottom edge toward the viewer.
+    const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 0, 1), UP).normalize();
+    this.flaps.push({ pivot, axis, delay: 0 });
 
     this.shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(vw + 2, vh + 2).rotateX(-Math.PI / 2),
@@ -630,14 +610,14 @@ export class GiftScene {
     });
     for (const flap of this.flaps) {
       const u = clamp01((t - FLAPS_START - flap.delay) / FLAP_TIME);
-      // A quick pop as the tension lets go, then a long, slow fold.
+      // A quick pop as the tension lets go, then a long, slow swing up and over.
       const angle = 1.95 * easeOut(u);
       flap.pivot.quaternion.setFromAxisAngle(flap.axis, angle);
       flap.pivot.visible = u < 1;
     }
     once("open", FLAPS_START + 0.05, () => this.callbacks.onOpen());
     once("fade", FLAPS_START + 0.75, () => this.callbacks.onFade());
-    once("done", FLAPS_START + FLAP_TIME + FLAP_STAGGER * 3 + 0.1, () => this.callbacks.onDone());
+    once("done", FLAPS_START + FLAP_TIME + 0.1, () => this.callbacks.onDone());
   }
 
   /* ---------- Frame ---------- */
