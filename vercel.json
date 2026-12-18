@@ -1,4 +1,4 @@
 {
   "redirects": [{ "source": "/holiday", "destination": "/holidays", "permanent": false }],
-  "rewrites": [{ "source": "/holidays", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/holidays", "destination": "/holidays.html" }]
 }
