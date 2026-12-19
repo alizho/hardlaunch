@@ -12,7 +12,7 @@ export function Holiday() {
   const [wrapped, setWrapped] = useState(true);
 
   useEffect(() => {
-    document.title = "Happy holidays from Hard Launch";
+    document.title = "Happy Holidays from Hard Launch";
   }, []);
 
   return (
